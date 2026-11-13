@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, StyleSheet } from 'react-native';
+
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+
 import OryzaLogo from './OryzaLogo';
+
 import { COLORS } from '../../utils/constants';
 
 interface Props {
@@ -12,15 +13,9 @@ interface Props {
   onNotificationPress?: () => void;
 }
 
-export default function OryzaHeader({ title, unreadCount = 0, onNotificationPress }: Props) {
+export default function OryzaHeader({ title }: Props) {
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top + 8, 16);
-  // Every screen that renders this header lives inside the Alerts tab's own
-  // navigator, so the bell always has somewhere to go even when a screen
-  // doesn't bother wiring its own onNotificationPress.
-  const navigation = useNavigation<any>();
-  const handleBellPress = onNotificationPress ?? (() => navigation.navigate('Alerts'));
-
   return (
     <View style={[styles.header, { paddingTop: topPadding }]}>
       {/* Left: Authentic Oryza Logo + Title */}
@@ -32,21 +27,7 @@ export default function OryzaHeader({ title, unreadCount = 0, onNotificationPres
         </View>
       </View>
 
-      {/* Right: Notification Bell */}
-      <TouchableOpacity
-        style={styles.bellButton}
-        activeOpacity={0.7}
-        onPress={handleBellPress}
-      >
-        <Ionicons name="notifications-outline" size={22} color={COLORS.textPrimary} />
-        {unreadCount > 0 && (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </Text>
-          </View>
-        )}
-      </TouchableOpacity>
+
     </View>
   );
 }

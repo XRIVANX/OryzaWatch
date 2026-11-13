@@ -14,11 +14,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import { useNavigation } from '@react-navigation/native';
 
 import OryzaHeader from '../../components/common/OryzaHeader';
 import ScanningOverlay from '../../components/common/ScanningOverlay';
 import ThemedDialog from '../../components/common/ThemedDialog';
 import ScanResultCard, { LOW_CONFIDENCE } from '../../components/scan/ScanResultCard';
+import LeafCamera, { type LeafPhoto } from '../../components/scan/LeafCamera';
 import { diagnosticsApi } from '../../api/diagnostics';
 import { analyticsApi } from '../../api/analytics';
 import { COLORS, DISEASE_LABELS } from '../../utils/constants';
@@ -55,6 +57,8 @@ type DialogState = {
 };
 
 export default function SubmitReportScreen() {
+  const navigation = useNavigation<any>();
+  const [scannerOpen, setScannerOpen] = useState(true);
   const [imageUri, setImageUri] = useState<string | null>(null);
   // Fallback only, for on-device inference on a build that hasn't been
   // rebuilt with the native fast-resize module yet - see classifyLeafFromUri.
@@ -112,18 +116,15 @@ export default function SubmitReportScreen() {
     }
   };
 
-  const acceptPickerResult = (
-    result: ImagePicker.ImagePickerResult,
-    fallbackName: string,
-  ) => {
-    if (result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
+  const acceptPhoto = (asset: LeafPhoto) => {
     setImageUri(asset.uri);
     setImageBase64(asset.base64 ?? null);
-    setImageName(asset.fileName ?? fallbackName);
+    setImageName(asset.fileName ?? 'leaf.jpg');
     setImageSize({ width: asset.width ?? 0, height: asset.height ?? 0 });
     setSubmitted(false);
     setServerDx(null);
+    setReportStatus('idle');
+    setScannerOpen(false);
     void runLocalDiagnosis(asset.uri, asset.base64 ?? null);
   };
 
@@ -136,24 +137,15 @@ export default function SubmitReportScreen() {
     // No allowsEditing/aspect - the full photo is used as-is (a forced 4:3 crop
     // step here was cutting off part of the leaf before the user could submit).
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       quality: 0.8,
       base64: true,
     });
-    acceptPickerResult(result, 'leaf.jpg');
+    if (!result.canceled && result.assets[0]) acceptPhoto(result.assets[0]);
   };
 
-  const takePhoto = async () => {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Please grant camera access to take a leaf sample photo.');
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      quality: 0.8,
-      base64: true,
-    });
-    acceptPickerResult(result, `leaf_${Date.now()}.jpg`);
+  const takePhoto = () => {
+    setScannerOpen(true);
   };
 
   // Resets just the picker/on-device state - used after a successful submit,
@@ -169,8 +161,10 @@ export default function SubmitReportScreen() {
   // disappear too.
   const clearImage = () => {
     resetPicker();
+    setSubmitted(false);
     setServerDx(null);
     setReportStatus('idle');
+    setScannerOpen(true);
   };
 
   const toggleOnDevice = (value: boolean) => {
@@ -298,6 +292,19 @@ export default function SubmitReportScreen() {
       setSubmitting(false);
     }
   };
+
+  if (scannerOpen) {
+    return (
+      <LeafCamera
+        onCapture={acceptPhoto}
+        onUpload={pickImage}
+        onClose={() => {
+          if (imageUri || submitted) setScannerOpen(false);
+          else navigation.navigate('Home');
+        }}
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>

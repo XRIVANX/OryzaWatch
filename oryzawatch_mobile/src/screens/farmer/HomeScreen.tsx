@@ -232,22 +232,6 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* ── Scan CTA Button ───────────────────────────── */}
-        <TouchableOpacity
-          style={styles.scanBtn}
-          activeOpacity={0.88}
-          onPress={() => navigation.navigate('Report')}
-        >
-          <View style={styles.scanIconCircle}>
-            <Ionicons name="camera" size={24} color={COLORS.white} />
-          </View>
-          <View style={styles.scanBtnTextContainer}>
-            <Text style={styles.scanBtnTitle}>Leaf Diagnostic AI Scan</Text>
-            <Text style={styles.scanBtnSubtitle}>Instant Spatiotemporal Disease Detection</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={COLORS.white} />
-        </TouchableOpacity>
-
         {/* ── Recent Scans List ─────────────────────────── */}
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
