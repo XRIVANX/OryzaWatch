@@ -145,6 +145,55 @@ class LoginLockoutTestCase(APITestCase):
         self.assertIn("Invalid username or password", detail_of(resp3))
 
 
+class LoginLockoutPerClientTestCase(APITestCase):
+    """
+    The lockout is keyed on username + client IP, so an attacker who knows a
+    username cannot lock its real owner out, and a forged X-Forwarded-For
+    header cannot be used to dodge the lockout or the login rate limit.
+    """
+
+    ATTACKER_IP = '10.0.0.66'
+    OWNER_IP = '10.0.0.7'
+
+    def setUp(self):
+        cache.clear()
+        User.objects.create_user(
+            username='admin1', password='Password123!', role='MAO_ADMIN',
+            municipality='CARMEN', barangay='Ising',
+        )
+        self.login_url = reverse('auth_login')
+
+    def _login(self, password, ip, **headers):
+        return self.client.post(
+            self.login_url, {'username': 'admin1', 'password': password},
+            format='json', REMOTE_ADDR=ip, **headers,
+        )
+
+    def test_attacker_lockout_does_not_block_the_real_owner(self):
+        for _ in range(3):
+            self._login('wrong', self.ATTACKER_IP)
+        self.assertEqual(self._login('Password123!', self.ATTACKER_IP).status_code,
+                         status.HTTP_429_TOO_MANY_REQUESTS)
+
+        resp = self._login('Password123!', self.OWNER_IP)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, getattr(resp, 'content', b'').decode())
+
+    def test_forged_forwarded_for_header_does_not_reset_the_lockout(self):
+        codes = [
+            self._login('wrong', self.ATTACKER_IP, HTTP_X_FORWARDED_FOR=f'1.2.3.{n}').status_code
+            for n in range(3)
+        ]
+        self.assertEqual(codes[-1], status.HTTP_429_TOO_MANY_REQUESTS, codes)
+
+    def test_rate_limit_ignores_forged_forwarded_for_header(self):
+        from rest_framework.test import APIRequestFactory
+        from users.views import LoginRateThrottle
+
+        request = APIRequestFactory().post(
+            self.login_url, REMOTE_ADDR=self.ATTACKER_IP, HTTP_X_FORWARDED_FOR='9.9.9.9',
+        )
+        self.assertEqual(LoginRateThrottle().get_ident(request), self.ATTACKER_IP)
+
 
 class ListUsersHotspotStatusTestCase(APITestCase):
     """A farmer's CROP STATUS in the admin table follows their active
