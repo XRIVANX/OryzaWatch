@@ -1,8 +1,8 @@
 // ─── Auth & User ─────────────────────────────────────────────────────────────
 // Role values MUST match Django's ROLE_CHOICES exactly:
-//   ('FARMER', 'Farmer') | ('KAGAWAD', 'SK / Agri-Kagawad') | ('MAO_ADMIN', '...')
+//   ('FARMER', 'Farmer') | ('MAO_ADMIN', '...')
 
-export type UserRole = 'FARMER' | 'KAGAWAD' | 'MAO_ADMIN';
+export type UserRole = 'FARMER' | 'MAO_ADMIN';
 
 export interface User {
   id: number;

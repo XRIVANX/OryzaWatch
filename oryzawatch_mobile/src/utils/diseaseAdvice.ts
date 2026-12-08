@@ -3,7 +3,7 @@
 // the web dashboard's ScanResultCard (oryzawatch_frontend/src/utils/helpers.ts),
 // so a farmer sees the same assessment on both. Treatment text is the fuller
 // field advice this app already gave in its report prompt.
-// Not a substitute for an Agri-Kagawad inspection or label-rate chemical advice.
+// Not a substitute for an MAO field inspection or label-rate chemical advice.
 // ─────────────────────────────────────────────────────────────────────────────
 import { COLORS } from './constants';
 
@@ -41,7 +41,7 @@ const UNKNOWN: DiseaseGuidance = {
   color: COLORS.primary,
   severity: 'Needs inspection',
   treatment:
-    'Isolate the affected area, avoid moving water, soil or tools from it to healthy plots, and inspect daily. Ask your Agri-Kagawad for a field inspection and variety-specific guidance.',
+    'Isolate the affected area, avoid moving water, soil or tools from it to healthy plots, and inspect daily. Ask the MAO for a field inspection and variety-specific guidance.',
   spread: 'Unknown — report it so the MAO can assess.',
 };
 

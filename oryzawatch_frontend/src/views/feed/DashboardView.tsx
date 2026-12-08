@@ -18,7 +18,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ user }) => {
   const [forecast, setForecast] = useState<DashboardStatsSummary | null>(null);
 
   useEffect(() => {
-    // Farms list is Kagawad/Admin-only server-side - a Farmer viewing their
+    // Farms list is Admin-only server-side - a Farmer viewing their
     // own dashboard simply won't get it, and the stat below degrades to 0.
     farmApi.list().then((res) => setFarms(res.data)).catch(() => undefined);
     analyticsApi.getHotspots().then((res) => setHotspots(res.data)).catch(() => undefined);

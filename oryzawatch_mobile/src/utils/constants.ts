@@ -110,7 +110,6 @@ export const COLORS = {
 // User Roles (must match backend exactly)
 export const ROLES = {
   FARMER: 'FARMER',
-  KAGAWAD: 'KAGAWAD',
   MAO_ADMIN: 'MAO_ADMIN',
 } as const;
 

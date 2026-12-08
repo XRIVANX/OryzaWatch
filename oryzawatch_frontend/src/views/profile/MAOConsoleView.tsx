@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import FarmerTable from '../../components/profile/FarmerTable';
-import KagawadTable from '../../components/profile/KagawadTable';
 import RegisterUserForm from '../../components/profile/RegisterUserForm';
 import ActivityLogTable from '../../components/profile/ActivityLogTable';
 import VarietyDataPanel from '../../components/profile/VarietyDataPanel';
@@ -11,15 +10,14 @@ interface MAOConsoleViewProps {
   user: User;
 }
 
-type TabId = 'farmers' | 'kagawad' | 'register' | 'logs' | 'varieties' | 'scan-review';
+type TabId = 'farmers' | 'register' | 'logs' | 'varieties' | 'scan-review';
 
 const TABS: { id: TabId; label: string; icon: string; roles: string[] }[] = [
-  { id: 'farmers',  label: 'Farmers',           icon: '🌾', roles: ['MAO_ADMIN', 'KAGAWAD'] },
-  { id: 'kagawad',  label: 'SK / Agri-Kagawad', icon: '🎖️', roles: ['MAO_ADMIN'] },
-  { id: 'register', label: 'Register User',     icon: '➕', roles: ['MAO_ADMIN', 'KAGAWAD'] },
+  { id: 'farmers',  label: 'Farmers',           icon: '🌾', roles: ['MAO_ADMIN'] },
+  { id: 'register', label: 'Register Farmer',   icon: '➕', roles: ['MAO_ADMIN'] },
   { id: 'logs',     label: 'Activity Logs',      icon: '📋', roles: ['MAO_ADMIN'] },
   { id: 'varieties', label: 'Rice Varieties', icon: '🌱', roles: ['MAO_ADMIN'] },
-  { id: 'scan-review', label: 'Scan Review', icon: '🔎', roles: ['MAO_ADMIN', 'KAGAWAD'] },
+  { id: 'scan-review', label: 'Scan Review', icon: '🔎', roles: ['MAO_ADMIN'] },
 ];
 
 export const MAOConsoleView: React.FC<MAOConsoleViewProps> = ({ user }) => {
@@ -39,7 +37,7 @@ export const MAOConsoleView: React.FC<MAOConsoleViewProps> = ({ user }) => {
       <header className="layout-topbar">
         <div>
           <h1 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-primary)', fontFamily: "'Outfit', sans-serif" }}>
-            {user.role === 'KAGAWAD' ? 'Agri-Kagawad Console' : 'MAO Admin Console'}
+            MAO Admin Console
           </h1>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span>🏛️</span>
@@ -96,7 +94,6 @@ export const MAOConsoleView: React.FC<MAOConsoleViewProps> = ({ user }) => {
       {/* Content */}
       <div className="layout-content">
         {safeTab === 'farmers'  && <FarmerTable onRegisterClick={() => setActiveTab('register')} />}
-        {safeTab === 'kagawad'  && <KagawadTable onRegisterClick={() => setActiveTab('register')} />}
         {safeTab === 'register' && <RegisterUserForm adminUser={user} />}
         {safeTab === 'logs'     && <ActivityLogTable />}
         {safeTab === 'varieties' && <VarietyDataPanel />}

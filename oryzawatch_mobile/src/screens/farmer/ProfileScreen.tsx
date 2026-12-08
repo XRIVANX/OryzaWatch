@@ -17,13 +17,11 @@ import { COLORS } from '../../utils/constants';
 
 const ROLE_LABELS: Record<string, string> = {
   FARMER: 'REGISTERED FARMER',
-  KAGAWAD: 'SK / AGRI-KAGAWAD',
   MAO_ADMIN: 'MAO ADMINISTRATOR',
 };
 
 const ROLE_CONFIG: Record<string, { color: string; bg: string; border: string }> = {
   FARMER: { color: COLORS.primary, bg: COLORS.primaryBg, border: COLORS.primaryPastel },
-  KAGAWAD: { color: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe' },
   MAO_ADMIN: { color: COLORS.danger, bg: COLORS.dangerLight, border: COLORS.dangerBorder },
 };
 

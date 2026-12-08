@@ -20,13 +20,14 @@ def detail_of(resp):
 
 class RegistrationRoleTestCase(APITestCase):
     """Registration is admin-only: there is no public self-registration, and
-    no caller may grant a role above their own.
+    the only accounts it can create are farmers.
 
     Three layers enforce that, and each returns a different status, so the
     tests below pin all three rather than just the refusal:
       401  IsAuthenticated  - anonymous callers never reach the view
-      403  the view         - non-admins, and a Kagawad reaching past FARMER
-      400  the serializer   - MAO_ADMIN is not creatable here by anyone
+      403  the view         - anyone who isn't MAO Admin
+      400  the serializer   - any role other than FARMER (MAO_ADMIN, and the
+                              retired KAGAWAD role)
     """
 
     def setUp(self):
@@ -34,9 +35,6 @@ class RegistrationRoleTestCase(APITestCase):
         self.url = reverse('auth_register')
         self.admin = User.objects.create_user(
             username='admin_reg', password='Password123!', role='MAO_ADMIN',
-            municipality='CARMEN', barangay='Ising')
-        self.kagawad = User.objects.create_user(
-            username='kagawad_reg', password='Password123!', role='KAGAWAD',
             municipality='CARMEN', barangay='Ising')
         self.farmer = User.objects.create_user(
             username='farmer_reg', password='Password123!', role='FARMER',
@@ -52,8 +50,11 @@ class RegistrationRoleTestCase(APITestCase):
     def _was_not_created(self, role):
         return not User.objects.filter(username=f'user_{role.lower()}').exists()
 
+    def test_only_farmer_and_mao_admin_roles_exist(self):
+        self.assertEqual({key for key, _ in User.ROLE_CHOICES}, {'FARMER', 'MAO_ADMIN'})
+
     def test_anonymous_cannot_register_any_role(self):
-        for role in ('MAO_ADMIN', 'KAGAWAD', 'FARMER'):
+        for role in ('MAO_ADMIN', 'FARMER'):
             with self.subTest(role=role):
                 resp = self.client.post(self.url, self._payload(role), format='json')
                 self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
@@ -65,31 +66,35 @@ class RegistrationRoleTestCase(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(self._was_not_created('FARMER'))
 
-    def test_kagawad_can_register_a_farmer(self):
-        self.client.force_authenticate(self.kagawad)
+    def test_admin_can_register_a_farmer(self):
+        self.client.force_authenticate(self.admin)
         resp = self.client.post(self.url, self._payload('FARMER'), format='json')
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(User.objects.get(username='user_farmer').role, 'FARMER')
 
-    def test_kagawad_cannot_register_above_farmer(self):
-        self.client.force_authenticate(self.kagawad)
-        for role in ('KAGAWAD', 'MAO_ADMIN'):
-            with self.subTest(role=role):
-                resp = self.client.post(self.url, self._payload(role), format='json')
-                self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
-                self.assertTrue(self._was_not_created(role))
-
-    def test_admin_can_register_a_kagawad(self):
+    def test_admin_cannot_register_a_kagawad(self):
         self.client.force_authenticate(self.admin)
         resp = self.client.post(self.url, self._payload('KAGAWAD'), format='json')
-        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(User.objects.get(username='user_kagawad').role, 'KAGAWAD')
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(self._was_not_created('KAGAWAD'))
+
+    def test_leftover_kagawad_account_cannot_register_anyone(self):
+        # A row with the retired role (e.g. restored from an old backup) must
+        # not keep the staff powers the role used to carry.
+        leftover = User.objects.create_user(
+            username='old_kagawad', password='Password123!', role='KAGAWAD',
+            municipality='CARMEN', barangay='Ising')
+        self.client.force_authenticate(leftover)
+        resp = self.client.post(self.url, self._payload('FARMER'), format='json')
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(self._was_not_created('FARMER'))
 
     def test_mao_admin_cannot_be_created_even_by_an_admin(self):
         self.client.force_authenticate(self.admin)
         resp = self.client.post(self.url, self._payload('MAO_ADMIN'), format='json')
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertTrue(self._was_not_created('MAO_ADMIN'))
+
 
 class LoginLockoutTestCase(APITestCase):
     def setUp(self):

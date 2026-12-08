@@ -208,7 +208,7 @@ export default function SubmitReportScreen() {
       icon: 'alert-circle',
       iconColor: COLORS.danger,
       title: `${diseaseLabel} Detected`,
-      message: `${diseaseLabel} was found in this sample.${unsure} Report it to your Agri-Kagawad and the MAO so they can respond?`,
+      message: `${diseaseLabel} was found in this sample.${unsure} Report it to the MAO so they can respond?`,
       highlight: { label: 'HOW TO TREAT IT NOW', text: diseaseGuidance(scan.detected_disease).treatment },
       actions: [
         { label: 'Not now', variant: 'outline', onPress: () => { setReportStatus('declined'); setDialog(null); } },
@@ -321,11 +321,11 @@ export default function SubmitReportScreen() {
               <Text style={styles.successTitle}>Scan Saved Successfully!</Text>
               <Text style={styles.successDesc}>The diagnostic sample has been logged to your scan history.</Text>
               {reportStatus === 'reporting' && (
-                <Text style={styles.successDesc}>Reporting to your Agri-Kagawad…</Text>
+                <Text style={styles.successDesc}>Reporting to the MAO…</Text>
               )}
               {reportStatus === 'reported' && (
                 <Text style={[styles.successDesc, { fontWeight: '800' }]}>
-                  ✓ Reported — your Agri-Kagawad and the MAO have been notified.
+                  ✓ Reported — the MAO has been notified.
                 </Text>
               )}
               {reportStatus === 'declined' && (

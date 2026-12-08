@@ -19,13 +19,13 @@ export const farmsApi = {
     return res.data;
   },
 
-  /** All registered farms — Kagawad/Admin only, feeds the MAO dashboard map. */
+  /** All registered farms — Admin only, feeds the MAO dashboard map. */
   async getAll(): Promise<Farm[]> {
     const res = await apiClient.get<Farm[]>('/api/farms/');
     return res.data;
   },
 
-  /** Kagawad/Admin viewing or correcting a specific farmer's farm. */
+  /** Admin viewing or correcting a specific farmer's farm. */
   async update(id: number, payload: Partial<FarmUpsertPayload>): Promise<Farm> {
     const res = await apiClient.patch<Farm>(`/api/farms/${id}/`, payload);
     return res.data;

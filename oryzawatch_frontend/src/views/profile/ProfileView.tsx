@@ -8,13 +8,11 @@ interface ProfileViewProps {
 
 const ROLE_LABELS: Record<UserRole, string> = {
   FARMER:    'REGISTERED FARMER',
-  KAGAWAD:   'SK / AGRI-KAGAWAD',
   MAO_ADMIN: 'MAO ADMINISTRATOR',
 };
 
 const ROLE_BADGE_COLORS: Record<UserRole, { bg: string; text: string; border: string }> = {
   FARMER:    { bg: '#eff6ff', text: '#2563eb', border: '#bfdbfe' },
-  KAGAWAD:   { bg: '#f5f3ff', text: '#7c3aed', border: '#ddd6fe' },
   MAO_ADMIN: { bg: '#fef2f2', text: '#dc2626', border: '#fecaca' },
 };
 

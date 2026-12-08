@@ -23,9 +23,10 @@ class UserRegisterSerializer(serializers.ModelSerializer):
 
     def validate_role(self, value):
         """
-        MAO_ADMIN   — cannot be registered via this endpoint (first-run only, now removed).
-        KAGAWAD     — only MAO_ADMIN can register.
-        FARMER      — MAO_ADMIN or KAGAWAD can register.
+        FARMER is the only role this endpoint creates (and only MAO Admin may
+        call it). MAO_ADMIN comes from first-run setup, never from here; any
+        other value - including the retired KAGAWAD role - is not a role
+        choice and the field itself rejects it.
         """
         if value == 'MAO_ADMIN':
             raise serializers.ValidationError(

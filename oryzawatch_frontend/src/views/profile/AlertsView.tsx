@@ -39,7 +39,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ user, onViewOnMap }) => 
   const [broadcasting, setBroadcasting] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState<string | null>(null);
 
-  const canBroadcast = user?.role === 'KAGAWAD' || user?.role === 'MAO_ADMIN';
+  const canBroadcast = user?.role === 'MAO_ADMIN';
   const unread = alerts.filter((a) => !a.is_read).length;
 
   const fetchAlerts = useCallback(async (silent = false) => {

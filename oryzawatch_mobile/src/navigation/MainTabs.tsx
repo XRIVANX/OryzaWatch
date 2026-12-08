@@ -15,13 +15,13 @@ import HomeScreen from '../screens/farmer/HomeScreen';
 import MapScreen from '../screens/farmer/MapScreen';
 import AlertsScreen from '../screens/farmer/AlertsScreen';
 import ProfileScreen from '../screens/farmer/ProfileScreen';
-import SubmitReportScreen from '../screens/kagawad/SubmitReportScreen';
+import SubmitReportScreen from '../screens/common/SubmitReportScreen';
 import AdminDashboardScreen from '../screens/mao/AdminDashboardScreen';
 
 export type MainTabParamList = {
   Home: undefined;
   Map: { focusHotspotId?: number } | undefined;
-  Report: undefined;   // Kagawad / Admin only
+  Report: undefined;   // every role can submit a scan
   Alerts: undefined;
   Profile: undefined;
 };

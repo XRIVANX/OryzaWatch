@@ -67,7 +67,7 @@ class ActiveHotspotListCreateView(generics.ListCreateAPIView):
     """
     GET  -> all active disease hotspots (feeds the Leaflet/Google Maps view).
     POST -> a farmer reports one of their own positive scans as an outbreak;
-            triggers the Critical Outbreak alert to Kagawad/Admin.
+            triggers the Critical Outbreak alert to Admin.
     """
     permission_classes = [permissions.IsAuthenticated]
 
@@ -115,7 +115,7 @@ class ActiveHotspotListCreateView(generics.ListCreateAPIView):
 
 class HotspotDetailView(generics.RetrieveUpdateDestroyAPIView):
     """
-    Allows MAO Admins or Agri-Kagawads to update a hotspot's outbreak status
+    Allows MAO Admins to update a hotspot's outbreak status
     or mark it resolved as containment measures are deployed. Resolving a
     hotspot automatically clears it from the active list; reopening one
     (e.g. a relapse) automatically reactivates it.
@@ -133,7 +133,7 @@ class HotspotDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class HotspotBroadcastView(APIView):
-    """POST {scope: 'BARANGAY'|'MUNICIPALITY'|'ALL'} - Kagawad/Admin only."""
+    """POST {scope: 'BARANGAY'|'MUNICIPALITY'|'ALL'} - Admin only."""
     permission_classes = [permissions.IsAuthenticated, IsManagerOrReadOnly]
 
     def post(self, request, pk):
@@ -156,7 +156,7 @@ class HotspotPredictView(APIView):
     direction, logs a ForecastPrediction, and alerts farms inside the cone
     (warning) or just outside it (all-clear). Per-recipient deduping in
     notify_incoming_spread already prevents this from being spammed into
-    repeat alerts, so it doesn't need the Kagawad/Admin-only gate that
+    repeat alerts, so it doesn't need the Admin-only gate that
     broadcast() has.
     """
     permission_classes = [permissions.IsAuthenticated]

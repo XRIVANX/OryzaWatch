@@ -29,7 +29,7 @@ urlpatterns = [
     path('api/auth/setup/', initial_setup, name='initial_setup'),
     path('api/auth/logs/', activity_log_list, name='activity_logs'),
     
-    # Users List Endpoint (Farmers / Kagawads / Admins)
+    # Users List Endpoint (Farmers / Admins)
     path('api/users/', list_users, name='user_list'),
     
     # Core Diagnostics Scan Endpoints

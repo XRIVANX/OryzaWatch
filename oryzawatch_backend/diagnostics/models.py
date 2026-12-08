@@ -64,7 +64,7 @@ class LeafScan(models.Model):
         ('BLAST', 'Rice Blast'),
     )
     
-    # Links the report back to the User (Farmer/Kagawad) who took it
+    # Links the report back to the User (Farmer/Admin) who took it
     reporter = models.ForeignKey(
         settings.AUTH_USER_MODEL, 
         on_delete=models.CASCADE, 

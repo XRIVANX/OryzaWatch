@@ -110,7 +110,7 @@ class FarmWeatherMonitorTestCase(APITestCase):
             username='wfarmer', password='Password123!', role='FARMER',
             municipality='ASUNCION', barangay='Ising')
         self.manager = User.objects.create_user(
-            username='wkagawad', password='Password123!', role='KAGAWAD',
+            username='warea_admin', password='Password123!', role='MAO_ADMIN',
             municipality='ASUNCION', barangay='Ising')
         self.far_manager = User.objects.create_user(
             username='wadmin', password='Password123!', role='MAO_ADMIN',
@@ -125,7 +125,7 @@ class FarmWeatherMonitorTestCase(APITestCase):
         self.assertEqual(created, 2)
 
         names = set(Alert.objects.filter(title='High Humidity').values_list('recipient__username', flat=True))
-        self.assertEqual(names, {'wfarmer', 'wkagawad'})
+        self.assertEqual(names, {'wfarmer', 'warea_admin'})
         self.assertNotIn('wadmin', names)  # different municipality
         self.assertEqual(Alert.objects.get(recipient=self.farmer, title='High Humidity').severity, 'WARNING')
 

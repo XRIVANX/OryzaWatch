@@ -43,31 +43,22 @@ class RegisterRateThrottle(ScopedRateThrottle):
 @throttle_classes([RegisterRateThrottle])
 def register_user(request):
     """
-    Admin-only endpoint: only MAO_ADMIN or KAGAWAD may register new users.
-    KAGAWAD can only register FARMER accounts.
+    Admin-only endpoint: only MAO_ADMIN may register new users, and only
+    FARMER accounts (the serializer rejects every other role).
     """
     requester = request.user
 
-    if requester.role not in ('MAO_ADMIN', 'KAGAWAD'):
+    if requester.role != 'MAO_ADMIN':
         return Response(
             {"detail": "You do not have permission to register new users."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    # Kagawad may only register farmers
-    target_role = request.data.get('role', 'FARMER')
-    if requester.role == 'KAGAWAD' and target_role != 'FARMER':
-        return Response(
-            {"detail": "Kagawad accounts can only register Farmer accounts."},
             status=status.HTTP_403_FORBIDDEN,
         )
 
     serializer = UserRegisterSerializer(data=request.data)
     if serializer.is_valid():
         new_user = serializer.save()
-        action = 'REGISTER_KAGAWAD' if new_user.role == 'KAGAWAD' else 'REGISTER_FARMER'
         _log(
-            action_type=action,
+            action_type='REGISTER_FARMER',
             details=f"Registered '{new_user.username}' ({new_user.get_role_display()}) "
                     f"in {new_user.barangay}, {new_user.municipality}",
             user=requester,
@@ -218,11 +209,10 @@ def activity_log_list(request):
 def list_users(request):
     """
     Returns paginated list of registered users with latest scan details.
-    - MAO_ADMIN can view all users, or filter by role ('FARMER', 'KAGAWAD', 'MAO_ADMIN').
-    - KAGAWAD can only view 'FARMER' accounts.
+    MAO_ADMIN only. Lists all users, or filters by role ('FARMER', 'MAO_ADMIN').
     """
     requester = request.user
-    if requester.role not in ('MAO_ADMIN', 'KAGAWAD'):
+    if requester.role != 'MAO_ADMIN':
         return Response(
             {"detail": "You do not have permission to view users list."},
             status=status.HTTP_403_FORBIDDEN,
@@ -230,14 +220,10 @@ def list_users(request):
 
     role_filter = request.query_params.get('role')
 
-    # Kagawad is restricted to only seeing FARMER accounts
-    if requester.role == 'KAGAWAD':
-        queryset = User.objects.filter(role='FARMER')
+    if role_filter in ('FARMER', 'MAO_ADMIN'):
+        queryset = User.objects.filter(role=role_filter)
     else:
-        if role_filter in ('FARMER', 'KAGAWAD', 'MAO_ADMIN'):
-            queryset = User.objects.filter(role=role_filter)
-        else:
-            queryset = User.objects.all()
+        queryset = User.objects.all()
 
     # Search filter
     search = request.query_params.get('search', '').strip()
@@ -292,7 +278,7 @@ def list_users(request):
         # The source of truth for "is this farmer currently in an outbreak"
         # is any active DiseaseHotspot tied to one of their scans - not just
         # what their latest scan happened to say - so this stays in sync once
-        # a Kagawad/Admin marks a hotspot Safe/Resolved (or reopens one).
+        # an Admin marks a hotspot Safe/Resolved (or reopens one).
         active_hotspot = next(
             (s.hotspot for s in ordered_scans if getattr(s, 'hotspot', None) and s.hotspot.is_active),
             None,
@@ -314,7 +300,7 @@ def list_users(request):
                 'created_at': latest_scan.created_at.isoformat(),
             }
 
-        prefix = 'F' if u.role == 'FARMER' else ('K' if u.role == 'KAGAWAD' else 'A')
+        prefix = 'F' if u.role == 'FARMER' else 'A'
         user_code = f"{prefix}-{u.id:03d}"
         display_name = f"{u.first_name} {u.last_name}".strip() or u.username
 

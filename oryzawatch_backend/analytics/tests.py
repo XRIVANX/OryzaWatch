@@ -28,9 +28,9 @@ class HotspotAccessControlTestCase(APITestCase):
         self.farmer = User.objects.create_user(
             username='farmer1', password='Password123!',
             role='FARMER', municipality='CARMEN', barangay='Ising')
-        self.kagawad = User.objects.create_user(
-            username='kagawad1', password='Password123!',
-            role='KAGAWAD', municipality='CARMEN', barangay='Ising')
+        self.area_admin = User.objects.create_user(
+            username='area_admin1', password='Password123!',
+            role='MAO_ADMIN', municipality='CARMEN', barangay='Ising')
 
         scan = LeafScan.objects.create(
             reporter=self.farmer, image='leaf_scans/x.jpg',
@@ -57,8 +57,18 @@ class HotspotAccessControlTestCase(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(DiseaseHotspot.objects.filter(pk=self.hotspot.pk).exists())
 
-    def test_kagawad_can_update_hotspot(self):
-        self.client.force_authenticate(self.kagawad)
+    def test_leftover_kagawad_account_cannot_update_hotspot(self):
+        leftover = User.objects.create_user(
+            username='old_kagawad', password='Password123!',
+            role='KAGAWAD', municipality='CARMEN', barangay='Ising')
+        self.client.force_authenticate(leftover)
+        resp = self.client.patch(self.url, {'status': 'RESOLVED'}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.hotspot.refresh_from_db()
+        self.assertEqual(self.hotspot.status, 'CRITICAL')
+
+    def test_admin_can_update_hotspot(self):
+        self.client.force_authenticate(self.area_admin)
         resp = self.client.patch(self.url, {'status': 'RESOLVED'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.hotspot.refresh_from_db()
@@ -70,7 +80,7 @@ class HotspotAccessControlTestCase(APITestCase):
 
     @patch('analytics.views.fetch_weather', return_value=FAKE_WEATHER)
     def test_resolving_a_hotspot_deactivates_it(self, _mock_weather):
-        self.client.force_authenticate(self.kagawad)
+        self.client.force_authenticate(self.area_admin)
         resp = self.client.patch(self.url, {'status': 'RESOLVED'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.hotspot.refresh_from_db()
@@ -80,7 +90,7 @@ class HotspotAccessControlTestCase(APITestCase):
         self.hotspot.status = 'RESOLVED'
         self.hotspot.is_active = False
         self.hotspot.save()
-        self.client.force_authenticate(self.kagawad)
+        self.client.force_authenticate(self.area_admin)
         resp = self.client.patch(self.url, {'status': 'CRITICAL'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.hotspot.refresh_from_db()
@@ -97,9 +107,9 @@ class HotspotReportTestCase(APITestCase):
         self.other_farmer = User.objects.create_user(
             username='farmer3', password='Password123!',
             role='FARMER', municipality='ASUNCION', barangay='Mangalcal')
-        self.kagawad = User.objects.create_user(
-            username='kagawad2', password='Password123!',
-            role='KAGAWAD', municipality='ASUNCION', barangay='Ising')
+        self.area_admin = User.objects.create_user(
+            username='area_admin2', password='Password123!',
+            role='MAO_ADMIN', municipality='ASUNCION', barangay='Ising')
         self.diseased_scan = LeafScan.objects.create(
             reporter=self.farmer, image='leaf_scans/x.jpg', detected_disease='BLB',
             confidence_score=0.9, latitude='7.000000', longitude='125.000000')
@@ -119,8 +129,8 @@ class HotspotReportTestCase(APITestCase):
         hotspot = DiseaseHotspot.objects.get(scan=self.diseased_scan)
         self.assertTrue(hotspot.is_active)
 
-        # Critical Outbreak alert reached the Kagawad in the same barangay.
-        alert = Alert.objects.get(recipient=self.kagawad, hotspot=hotspot)
+        # Critical Outbreak alert reached the Admin in the same barangay.
+        alert = Alert.objects.get(recipient=self.area_admin, hotspot=hotspot)
         self.assertEqual(alert.severity, 'CRITICAL')
         self.assertIn('Brgy. Ising', alert.message)
         self.assertIn('Bacterial Leaf Blight', alert.message)
@@ -179,9 +189,9 @@ class HotspotBroadcastTestCase(APITestCase):
         self.other_barangay_farmer = User.objects.create_user(
             username='farmer6', password='Password123!',
             role='FARMER', municipality='ASUNCION', barangay='Mangalcal')
-        self.kagawad = User.objects.create_user(
-            username='kagawad3', password='Password123!',
-            role='KAGAWAD', municipality='ASUNCION', barangay='Ising')
+        self.area_admin = User.objects.create_user(
+            username='area_admin3', password='Password123!',
+            role='MAO_ADMIN', municipality='ASUNCION', barangay='Ising')
 
         scan = LeafScan.objects.create(
             reporter=self.farmer, image='leaf_scans/x.jpg', detected_disease='BLAST',
@@ -197,14 +207,14 @@ class HotspotBroadcastTestCase(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_barangay_scope_only_notifies_matching_farmers(self):
-        self.client.force_authenticate(self.kagawad)
+        self.client.force_authenticate(self.area_admin)
         resp = self.client.post(self.url, {'scope': 'BARANGAY'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         notified = set(Alert.objects.filter(hotspot=self.hotspot).values_list('recipient__username', flat=True))
         self.assertEqual(notified, {'farmer4', 'farmer5'})
 
     def test_all_scope_notifies_every_farmer(self):
-        self.client.force_authenticate(self.kagawad)
+        self.client.force_authenticate(self.area_admin)
         resp = self.client.post(self.url, {'scope': 'ALL'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         notified = set(Alert.objects.filter(hotspot=self.hotspot).values_list('recipient__username', flat=True))
@@ -219,8 +229,8 @@ class HotspotPredictTestCase(APITestCase):
     def setUp(self):
         from farms.models import Farm
 
-        self.kagawad = User.objects.create_user(
-            username='kagawad4', password='Password123!', role='KAGAWAD', municipality='ASUNCION')
+        self.area_admin = User.objects.create_user(
+            username='area_admin4', password='Password123!', role='MAO_ADMIN', municipality='ASUNCION')
         self.reporter = User.objects.create_user(
             username='farmer7', password='Password123!', role='FARMER', municipality='ASUNCION', barangay='Ising')
         self.farmer_north = User.objects.create_user(
@@ -259,7 +269,7 @@ class HotspotPredictTestCase(APITestCase):
 
     @patch('analytics.views.fetch_weather', return_value=FAKE_WEATHER_NORTH_WIND)
     def test_predict_classifies_and_notifies_farms(self, _mock_weather):
-        self.client.force_authenticate(self.kagawad)
+        self.client.force_authenticate(self.area_admin)
         resp = self.client.post(self.url, {}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data['farms_in_cone'], 1)
@@ -278,15 +288,15 @@ class HotspotPredictTestCase(APITestCase):
     @patch('analytics.views.fetch_weather', return_value=FAKE_WEATHER_NORTH_WIND)
     def test_predict_logs_forecast_prediction(self, _mock_weather):
         from analytics.models import ForecastPrediction
-        self.client.force_authenticate(self.kagawad)
+        self.client.force_authenticate(self.area_admin)
         self.client.post(self.url, {}, format='json')
         self.assertEqual(ForecastPrediction.objects.filter(predicted_disease='BLB').count(), 1)
 
 
 class NotifyReportFallbackTestCase(APITestCase):
-    """A report must never vanish silently just because no Kagawad/Admin's
+    """A report must never vanish silently just because no Admin's
     barangay or municipality happens to match the farmer's exactly - it
-    should fall back all the way to every Kagawad/Admin in the system."""
+    should fall back all the way to every Admin in the system."""
 
     def setUp(self):
         self.farmer = User.objects.create_user(
@@ -315,17 +325,17 @@ class NotifyReportFallbackTestCase(APITestCase):
 
     @patch('analytics.views.fetch_weather', return_value=FAKE_WEATHER)
     def test_report_matches_case_insensitively(self, _mock_weather):
-        # Barangay is free text - a Kagawad registered as "ising" (lowercase)
+        # Barangay is free text - an Admin registered as "ising" (lowercase)
         # must still match a farmer's "Ising".
-        kagawad = User.objects.create_user(
-            username='kagawad5', password='Password123!',
-            role='KAGAWAD', municipality='asuncion', barangay='ising')
+        area_admin = User.objects.create_user(
+            username='area_admin5', password='Password123!',
+            role='MAO_ADMIN', municipality='asuncion', barangay='ising')
         self.client.force_authenticate(self.farmer)
         resp = self.client.post(self.url, {'scan': self.scan.id}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
         hotspot = DiseaseHotspot.objects.get(scan=self.scan)
-        self.assertTrue(Alert.objects.filter(recipient=kagawad, hotspot=hotspot).exists())
+        self.assertTrue(Alert.objects.filter(recipient=area_admin, hotspot=hotspot).exists())
 
 
 class HotspotWeatherRefreshAlertTestCase(APITestCase):
@@ -338,9 +348,9 @@ class HotspotWeatherRefreshAlertTestCase(APITestCase):
         self.farmer = User.objects.create_user(
             username='wr_farmer', password='Password123!',
             role='FARMER', municipality='ASUNCION', barangay='Ising')
-        self.kagawad = User.objects.create_user(
-            username='wr_kagawad', password='Password123!',
-            role='KAGAWAD', municipality='ASUNCION', barangay='Ising')
+        self.area_admin = User.objects.create_user(
+            username='wr_admin', password='Password123!',
+            role='MAO_ADMIN', municipality='ASUNCION', barangay='Ising')
         scan = LeafScan.objects.create(
             reporter=self.farmer, image='leaf_scans/x.jpg', detected_disease='BLB',
             confidence_score=0.9, latitude='7.000000', longitude='125.000000')
@@ -358,15 +368,15 @@ class HotspotWeatherRefreshAlertTestCase(APITestCase):
         mock_weather.return_value = {
             **FAKE_WEATHER, 'humidity': 85.0, 'wind_cardinal': 'W', 'wind_direction_deg': 270,
         }
-        self.client.force_authenticate(self.kagawad)
+        self.client.force_authenticate(self.area_admin)
         resp = self.client.get(reverse('active_hotspots'))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
 
-        risk = Alert.objects.get(recipient=self.kagawad, hotspot=self.hotspot, title='Weather Risk')
+        risk = Alert.objects.get(recipient=self.area_admin, hotspot=self.hotspot, title='Weather Risk')
         self.assertEqual(risk.severity, 'WARNING')
         # Wind also swung NE -> W, so the dispersal alert goes out too.
         self.assertTrue(Alert.objects.filter(
-            recipient=self.kagawad, hotspot=self.hotspot, title='Dispersal Update').exists())
+            recipient=self.area_admin, hotspot=self.hotspot, title='Dispersal Update').exists())
         # Weather alerts reach every role in the area, not just management -
         # the reporting farmer gets both as well.
         self.assertTrue(Alert.objects.filter(

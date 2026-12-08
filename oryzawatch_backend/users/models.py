@@ -5,7 +5,6 @@ from django.db import models
 class User(AbstractUser):
     ROLE_CHOICES = (
         ('FARMER', 'Farmer'),
-        ('KAGAWAD', 'SK / Agri-Kagawad'),
         ('MAO_ADMIN', 'Municipal Agriculture Office Admin'),
     )
     MUNICIPALITY_CHOICES = (
@@ -30,7 +29,6 @@ class ActivityLog(models.Model):
         ('LOGIN_LOCKED',    'Account Locked'),
         ('LOGOUT',          'Logout'),
         ('REGISTER_FARMER', 'Registered Farmer'),
-        ('REGISTER_KAGAWAD','Registered Kagawad'),
         ('SCAN_UPLOAD',     'AI Scan Uploaded'),
         ('ALERT_READ',      'Alert Marked Read'),
     )

@@ -31,10 +31,6 @@ export const RegisterUserForm: React.FC<RegisterUserFormProps> = ({ adminUser })
   const [showPassword, setShowPwd]    = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
 
-  // Kagawad can only register Farmers
-  const availableRoles: UserRole[] =
-    adminUser.role === 'KAGAWAD' ? ['FARMER'] : ['FARMER', 'KAGAWAD'];
-
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
@@ -73,9 +69,7 @@ export const RegisterUserForm: React.FC<RegisterUserFormProps> = ({ adminUser })
 
       const { data } = await API.post('auth/register/', payload);
       setSuccess(
-        `✓ Account created for "${data.user.username}" (${
-          data.user.role === 'KAGAWAD' ? 'SK / Agri-Kagawad' : 'Farmer'
-        }).`,
+        `✓ Farmer account created for "${data.user.username}".`,
       );
       setForm(INITIAL);
     } catch (err: unknown) {
@@ -127,9 +121,7 @@ export const RegisterUserForm: React.FC<RegisterUserFormProps> = ({ adminUser })
           Register New Account
         </h3>
         <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-          {adminUser.role === 'KAGAWAD'
-            ? 'As an Agri-Kagawad, you can register new Farmer accounts.'
-            : 'As MAO Admin, you can register Farmer and Agri-Kagawad accounts.'}
+          As MAO Admin, you can register new Farmer accounts.
         </p>
       </div>
 
@@ -155,13 +147,8 @@ export const RegisterUserForm: React.FC<RegisterUserFormProps> = ({ adminUser })
             </div>
             <div style={fieldStyle}>
               <label style={labelStyle}>System Role *</label>
-              <select name="role" value={form.role} onChange={handleChange} style={inputStyle}>
-                {availableRoles.map(r => (
-                  <option key={r} value={r}>
-                    {r === 'FARMER' ? 'Farmer' : 'SK / Agri-Kagawad'}
-                  </option>
-                ))}
-              </select>
+              {/* Farmer is the only role that can be registered here. */}
+              <input value="Farmer" readOnly disabled style={inputStyle} />
             </div>
           </div>
 

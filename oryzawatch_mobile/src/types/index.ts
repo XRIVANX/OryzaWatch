@@ -3,7 +3,7 @@
 // Mirrors the Django backend models exactly.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type UserRole = 'FARMER' | 'KAGAWAD' | 'MAO_ADMIN';
+export type UserRole = 'FARMER' | 'MAO_ADMIN';
 export type Municipality = 'ASUNCION' | 'CARMEN';
 
 // From: users/serializers.py → UserSerializer

@@ -1,11 +1,11 @@
 from rest_framework import permissions
 
-MANAGEMENT_ROLES = ('KAGAWAD', 'MAO_ADMIN')
+MANAGEMENT_ROLES = ('MAO_ADMIN',)
 
 
 class IsOwnerOrManager(permissions.BasePermission):
     """
-    A farmer may read/write only their own farm. Kagawad/MAO Admin may read
+    A farmer may read/write only their own farm. MAO Admin may read
     or write any farm (field visits, corrections, MAO dashboard).
     """
     message = "You may only view or edit your own farm."
@@ -17,8 +17,8 @@ class IsOwnerOrManager(permissions.BasePermission):
 
 
 class IsManagementRole(permissions.BasePermission):
-    """Only Agri-Kagawads or MAO Admins may use this endpoint at all."""
-    message = "Only Agri-Kagawads or MAO Admins may access this."
+    """Only MAO Admins may use this endpoint at all."""
+    message = "Only MAO Admins may access this."
 
     def has_permission(self, request, view):
         return (

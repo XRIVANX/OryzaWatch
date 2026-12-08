@@ -32,14 +32,14 @@ class MyFarmView(APIView):
 
 
 class FarmListView(generics.ListAPIView):
-    """All registered farms - feeds the MAO web Disease Map. Kagawad/Admin only."""
+    """All registered farms - feeds the MAO web Disease Map. Admin only."""
     queryset = Farm.objects.select_related('farmer').all()
     serializer_class = FarmSerializer
     permission_classes = [IsManagementRole]
 
 
 class FarmDetailView(generics.RetrieveUpdateAPIView):
-    """Kagawad/Admin viewing or correcting a specific farmer's farm."""
+    """Admin viewing or correcting a specific farmer's farm."""
     queryset = Farm.objects.select_related('farmer').all()
     serializer_class = FarmSerializer
     permission_classes = [permissions.IsAuthenticated, IsOwnerOrManager]

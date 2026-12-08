@@ -16,7 +16,6 @@ export const clearAuthSession = () => {
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   FARMER: 'Farmer',
-  KAGAWAD: 'Agri-Kagawad',
   MAO_ADMIN: 'MAO · Admin',
 };
 

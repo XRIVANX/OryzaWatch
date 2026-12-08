@@ -5,7 +5,7 @@ no hardcoded sample text - built around these events:
   CRITICAL  - a farmer reports a positive scan (notify_report)
   WARNING   - humidity crosses the disease's spread threshold (notify_weather_risk)
   INFO      - prevailing wind direction shifts (notify_wind_shift)
-  CRITICAL  - Kagawad/Admin broadcasts a confirmed outbreak (notify_broadcast)
+  CRITICAL  - Admin broadcasts a confirmed outbreak (notify_broadcast)
   SUCCESS   - a farm reports recovery (notify_recovery, wired in Phase 3)
   WARNING/  - a registered farm's own live weather crosses a risk line
   INFO        (notify_farm_weather; thresholds in alerts/weather_monitor.py)
@@ -19,7 +19,7 @@ from .models import Alert
 
 User = get_user_model()
 
-MANAGEMENT_ROLES = ('KAGAWAD', 'MAO_ADMIN')
+MANAGEMENT_ROLES = ('MAO_ADMIN',)
 
 # How long an identical alert (same hotspot + title) is suppressed for after
 # being sent, so an on-demand weather refresh doesn't spam a fresh alert
@@ -70,11 +70,11 @@ def _recently_sent_generic(recipient_id, title):
 
 def _management_recipients(reporter):
     """
-    Kagawad/Admin to notify about something happening near `reporter`.
+    Admin to notify about something happening near `reporter`.
     Barangay is free-text (typed in at registration, not a fixed list), so an
     exact match can easily miss a real match over a typo or stray whitespace -
     this narrows as far as it can but never returns nobody: a report that
-    matches no one exactly still reaches every Kagawad/Admin in the system
+    matches no one exactly still reaches every Admin in the system
     rather than vanishing silently.
     """
     barangay = (reporter.barangay or '').strip()
@@ -96,7 +96,7 @@ def _management_recipients(reporter):
 
 
 def notify_report(hotspot):
-    """A farmer reported a positive scan - notify the nearest Kagawad/Admin."""
+    """A farmer reported a positive scan - notify the nearest Admin."""
     scan = hotspot.scan
     reporter = scan.reporter
     title = 'Critical Outbreak'
@@ -108,7 +108,7 @@ def notify_report(hotspot):
 
 
 def notify_broadcast(hotspot, scope):
-    """Kagawad/Admin manually broadcasts a confirmed outbreak to farmers."""
+    """Admin manually broadcasts a confirmed outbreak to farmers."""
     scan = hotspot.scan
     reporter = scan.reporter
     title = 'Critical Outbreak'
@@ -131,7 +131,7 @@ def _weather_area_recipients(reporter):
     management (see _management_recipients) *plus* every farmer in the same
     municipality. Weather risk is every role's concern, not just management's -
     a farmer needs to know the wind shifted toward their field as much as a
-    Kagawad does.
+    MAO Admin does.
     """
     municipality = (reporter.municipality or '').strip()
     farmers = User.objects.filter(role='FARMER')
@@ -206,7 +206,7 @@ def notify_incoming_spread(hotspot, in_cone_farms, out_of_cone_farms):
 def _farm_weather_recipients(farm):
     """
     Who hears about one farm's weather: the farm's own farmer, plus every
-    Kagawad/Admin in the same municipality (falling back to all Kagawad/Admin
+    Admin in the same municipality (falling back to all Admin
     if none match) so management still sees area-wide conditions. Every role
     is covered - the farmer directly, management by area.
     """

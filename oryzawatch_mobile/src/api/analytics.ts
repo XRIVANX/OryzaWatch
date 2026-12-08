@@ -20,19 +20,19 @@ export const analyticsApi = {
     return res.data;
   },
 
-  /** Kagawad/Admin: change a hotspot's status (e.g. mark Safe/Resolved). */
+  /** Admin: change a hotspot's status (e.g. mark Safe/Resolved). */
   async updateStatus(id: number, status: HotspotStatus): Promise<DiseaseHotspot> {
     const res = await apiClient.patch<DiseaseHotspot>(`/api/analytics/hotspots/${id}/`, { status });
     return res.data;
   },
 
-  /** Kagawad/Admin: broadcast a confirmed outbreak alert to farmers. */
+  /** Admin: broadcast a confirmed outbreak alert to farmers. */
   async broadcast(id: number, scope: BroadcastScope): Promise<{ notified: number }> {
     const res = await apiClient.post<{ notified: number }>(`/api/analytics/hotspots/${id}/broadcast/`, { scope });
     return res.data;
   },
 
-  /** Kagawad/Admin: "Heat Map Mode" - project the downwind spread cone and
+  /** Admin: "Heat Map Mode" - project the downwind spread cone and
    * notify in-range farms. Returns the cone polygon to draw on the map. */
   async predict(id: number): Promise<PredictionResult> {
     const res = await apiClient.post<PredictionResult>(`/api/analytics/hotspots/${id}/predict/`, {});

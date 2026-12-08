@@ -114,7 +114,7 @@ def compute_spread_velocity(disease, weather):
     Humidity above the disease's threshold, plus wind and rain, each scale
     the base rate up - a simple, transparent formula (not a validated
     epidemiological model) that is enough to drive the map's spread cone and
-    "km/day" figures shown to Kagawad/Admin.
+    "km/day" figures shown to Admin.
     """
     profile = DISEASE_SPREAD_PROFILE.get(disease, {'base_km_per_day': 1.0, 'humidity_threshold': 75.0})
     base = profile['base_km_per_day']

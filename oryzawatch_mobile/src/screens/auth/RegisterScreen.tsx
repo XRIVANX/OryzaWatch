@@ -24,10 +24,6 @@ type Props = {
 };
 
 const MUNICIPALITIES = ['ASUNCION', 'CARMEN'];
-const ROLES_LIST = [
-  { key: ROLES.FARMER, label: 'Farmer' },
-  { key: ROLES.KAGAWAD, label: 'SK / Agri-Kagawad' },
-];
 
 export default function RegisterScreen({ navigation }: Props) {
   const { register } = useAuth();
@@ -92,31 +88,8 @@ export default function RegisterScreen({ navigation }: Props) {
             <Text style={styles.heading}>Create Account</Text>
             <Text style={styles.subheading}>Register for MAO Field Operations & Crop Diagnostic Alerts</Text>
 
-            {/* Role Selector */}
-            <Text style={styles.label}>Account Role *</Text>
-            <View style={styles.roleRow}>
-              {ROLES_LIST.map((r) => {
-                const isActive = form.role === r.key;
-                return (
-                  <TouchableOpacity
-                    key={r.key}
-                    style={[styles.roleChip, isActive && styles.roleChipActive]}
-                    onPress={() => update('role')(r.key)}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name={isActive ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={16}
-                      color={isActive ? COLORS.primary : COLORS.textMuted}
-                    />
-                    <Text style={[styles.roleChipText, isActive && styles.roleChipTextActive]}>
-                      {r.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
+            {/* Every account created here is a Farmer - the only other role,
+                MAO Admin, comes from first-run setup. */}
             {/* Username */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Username *</Text>

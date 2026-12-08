@@ -79,7 +79,7 @@ const SEVERITY_CONFIG: Record<AlertSeverity, {
 export default function AlertsScreen() {
   const navigation = useNavigation<NavProp>();
   const { user } = useAuth();
-  const canBroadcast = user?.role === ROLES.KAGAWAD || user?.role === ROLES.MAO_ADMIN;
+  const canBroadcast = user?.role === ROLES.MAO_ADMIN;
 
   // Shared with the rest of the app (bell badges, the toast popup) - polled
   // in the background, so this list is already current without a manual

@@ -31,7 +31,7 @@ Open **MAO Console → Scan Review**. For each pending sample:
 - Choose inconclusive with an explanation when the available evidence does not support a diagnosis. Inconclusive samples have no confirmed label.
 - Save the human review. The reviewer and review time are recorded automatically, and the original AI prediction is preserved.
 
-MAO admins and Agri-Kagawads can use the review API. Farmers cannot set verification fields through image upload or access the review queue. Confirmations should come from an actual inspection, qualified reviewer or lab result; agreeing with the AI alone is not independent ground truth.
+MAO admins can use the review API. Farmers cannot set verification fields through image upload or access the review queue. Confirmations should come from an actual inspection, qualified reviewer or lab result; agreeing with the AI alone is not independent ground truth.
 
 The web pending queue removes reviewed samples. Authorized staff can correct previous reviews through Django admin. The API also permits a management reviewer to correct a prior diagnosis and stamps the latest reviewer and review time.
 

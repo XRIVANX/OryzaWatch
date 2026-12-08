@@ -81,8 +81,8 @@ class FarmAccessControlTestCase(APITestCase):
         self.other_farmer = User.objects.create_user(
             username='farmer3', password='Password123!', role='FARMER',
         )
-        self.kagawad = User.objects.create_user(
-            username='kagawad1', password='Password123!', role='KAGAWAD',
+        self.admin = User.objects.create_user(
+            username='admin1', password='Password123!', role='MAO_ADMIN',
         )
         self.farm = Farm.objects.create(
             farmer=self.farmer, latitude='7.450000', longitude='125.570000', size_hectares=1,
@@ -93,19 +93,26 @@ class FarmAccessControlTestCase(APITestCase):
         response = self.client.get('/api/farms/')
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_kagawad_can_list_all_farms(self):
-        self.client.force_authenticate(self.kagawad)
+    def test_admin_can_list_all_farms(self):
+        self.client.force_authenticate(self.admin)
         response = self.client.get('/api/farms/')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
+    def test_leftover_kagawad_account_cannot_list_farms(self):
+        leftover = User.objects.create_user(
+            username='old_kagawad', password='Password123!', role='KAGAWAD')
+        self.client.force_authenticate(leftover)
+        response = self.client.get('/api/farms/')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_other_farmer_cannot_view_someone_elses_farm(self):
         self.client.force_authenticate(self.other_farmer)
         response = self.client.get(f'/api/farms/{self.farm.pk}/')
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_kagawad_can_edit_any_farm(self):
-        self.client.force_authenticate(self.kagawad)
+    def test_admin_can_edit_any_farm(self):
+        self.client.force_authenticate(self.admin)
         response = self.client.patch(f'/api/farms/{self.farm.pk}/', {'size_hectares': 5}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['size_hectares'], 5)

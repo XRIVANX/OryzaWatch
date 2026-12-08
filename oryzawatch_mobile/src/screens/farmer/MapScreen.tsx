@@ -83,7 +83,7 @@ export default function MapScreen() {
       const h = await analyticsApi.getHotspots();
       setHotspots(h);
       // Drop any spread cone whose hotspot is no longer active (e.g. a
-      // Kagawad/Admin just marked it Safe/Resolved server-side) so a stale
+      // Admin just marked it Safe/Resolved server-side) so a stale
       // heat signature doesn't linger on the map until the next manual toggle.
       const activeIds = new Set(h.map((x) => x.id));
       setCones((prev) => {

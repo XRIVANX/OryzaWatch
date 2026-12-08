@@ -1,6 +1,9 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    // tests/*.test.ts import source with a .ts extension so Node's built-in
+    // test runner can load it (node --test "tests/*.test.ts"). Safe: noEmit is on.
+    "allowImportingTsExtensions": true
   }
 }

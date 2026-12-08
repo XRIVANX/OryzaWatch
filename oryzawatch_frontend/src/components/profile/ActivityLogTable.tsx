@@ -24,7 +24,6 @@ const ACTION_TYPE_OPTIONS = [
   { value: 'LOGIN_LOCKED',   label: 'Account Locked' },
   { value: 'LOGOUT',         label: 'Logout' },
   { value: 'REGISTER_FARMER','label': 'Registered Farmer' },
-  { value: 'REGISTER_KAGAWAD','label': 'Registered Kagawad' },
   { value: 'SCAN_UPLOAD',    label: 'AI Scan Uploaded' },
   { value: 'ALERT_READ',     label: 'Alert Marked Read' },
 ];
@@ -35,7 +34,6 @@ const ACTION_COLORS: Record<string, { bg: string; color: string }> = {
   LOGIN_LOCKED:    { bg: '#fef3c7', color: '#92400e' },
   LOGOUT:          { bg: '#f3f4f6', color: '#374151' },
   REGISTER_FARMER: { bg: '#dbeafe', color: '#1e40af' },
-  REGISTER_KAGAWAD:{ bg: '#ede9fe', color: '#5b21b6' },
   SCAN_UPLOAD:     { bg: '#d1fae5', color: '#065f46' },
   ALERT_READ:      { bg: '#e0f2fe', color: '#0369a1' },
 };

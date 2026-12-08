@@ -15,7 +15,7 @@ interface FarmBoundaryEditorProps {
 const DEFAULT_CENTER: [number, number] = [7.45, 125.6];
 
 /**
- * Kagawad/MAO Admin view of a single farmer's farm: shows the pin + drawn
+ * MAO Admin view of a single farmer's farm: shows the pin + drawn
  * boundary, and lets them redraw/correct it (field-visit corrections, or
  * filling one in for a farmer without app access). Same tap-to-draw
  * interaction as the mobile onboarding screen, reimplemented with the real
