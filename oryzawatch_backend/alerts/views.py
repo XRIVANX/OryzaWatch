@@ -41,11 +41,11 @@ class AlertListView(generics.ListAPIView):
 
     def get_queryset(self):
         _maybe_check_weather(self.request.user)
-        return Alert.objects.filter(recipient=self.request.user)
+        return Alert.objects.filter(recipient=self.request.user).select_related('hotspot')
 
 class AlertMarkReadView(generics.UpdateAPIView):
     serializer_class = AlertSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Alert.objects.filter(recipient=self.request.user)
+        return Alert.objects.filter(recipient=self.request.user).select_related('hotspot')

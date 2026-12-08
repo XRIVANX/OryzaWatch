@@ -3,6 +3,8 @@ export interface CurrentWeather {
   humidity: number;
   windSpeed: number;
   windDirection: string;
+  /** Degrees the wind blows FROM (0 = N, 90 = E), straight from Open-Meteo. */
+  windDirectionDeg: number;
   precipitation: number;
   description: string;
   observedAt: string;
@@ -51,6 +53,7 @@ export async function getCurrentWeather(municipality: string): Promise<CurrentWe
     humidity: current.relative_humidity_2m,
     windSpeed: current.wind_speed_10m,
     windDirection: toCompassDirection(current.wind_direction_10m),
+    windDirectionDeg: current.wind_direction_10m,
     precipitation: current.precipitation,
     description: WEATHER_DESCRIPTIONS[current.weather_code] ?? 'Current conditions',
     observedAt: current.time,
