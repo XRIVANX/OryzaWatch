@@ -12,7 +12,7 @@ import {
   Easing,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useRoute, useNavigation, useFocusEffect, RouteProp } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
@@ -25,6 +25,8 @@ import { getCurrentWeather, CurrentWeather } from '../../api/weather';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlertsContext } from '../../context/AlertsContext';
 import { buildSpreadHeatPoints, destinationPoint } from '../../utils/geo';
+import { windFlowVector, windLabel } from '../../utils/wind';
+import { WIND_OVERLAY_SCRIPT, WIND_STOP_JS, windStartJs } from '../../utils/windOverlay';
 import { COLORS, HOTSPOT_STATUS, DISEASE_LABELS, ROLES } from '../../utils/constants';
 import type { DiseaseHotspot, Farm } from '../../types';
 import type { MainTabParamList } from '../../navigation/MainTabs';
@@ -39,6 +41,7 @@ const HEAT_MAP_POLL_MS = 5000;
 // A hotspot whose spread prediction failed is retried after this long, rather
 // than on every poll.
 const PREDICT_RETRY_MS = 60000;
+const WIND_COLOR = '#0ea5e9';
 
 interface HeatMapCone {
   hotspotId: number;
@@ -75,6 +78,15 @@ export default function MapScreen() {
   // Bumped on every toggle so predictions that finish after Heat Map Mode was
   // switched off (or restarted) are ignored instead of drawing stale cones.
   const heatMapSession = useRef(0);
+  // Wind animation: live wind for the user's municipality, drawn as streaks
+  // inside the map page. windStartRef holds the JS that starts the streaks
+  // while the mode is on, so it can be re-sent after the map page reloads
+  // (it reloads whenever hotspots or Heat Map Mode change).
+  const [windMode, setWindMode] = useState(false);
+  const [windWeather, setWindWeather] = useState<CurrentWeather | null>(null);
+  const [windLoading, setWindLoading] = useState(false);
+  const [windError, setWindError] = useState<string | null>(null);
+  const windStartRef = useRef<string | null>(null);
 
   const isFarmer = user?.role === ROLES.FARMER;
 
@@ -181,6 +193,34 @@ export default function MapScreen() {
     fetchData();
     if (user?.municipality) {
       getCurrentWeather(user.municipality).then(setHeatMapWeather).catch(() => undefined);
+    }
+  };
+
+  // Wind toggle: fetches fresh wind each time it's switched on, then starts the
+  // streaks without reloading the map (so the user's pan/zoom is kept).
+  const toggleWind = async () => {
+    if (windMode) {
+      windStartRef.current = null;
+      setWindMode(false);
+      webViewRef.current?.injectJavaScript(WIND_STOP_JS);
+      return;
+    }
+    if (!user?.municipality) {
+      setWindError('Set your municipality in Profile so we know which wind to show.');
+      return;
+    }
+    setWindLoading(true);
+    try {
+      const w = await getCurrentWeather(user.municipality);
+      const { dx, dy } = windFlowVector(w.windDirectionDeg, w.windSpeed);
+      windStartRef.current = windStartJs(dx, dy);
+      setWindWeather(w);
+      setWindMode(true);
+      webViewRef.current?.injectJavaScript(windStartRef.current);
+    } catch (e: any) {
+      setWindError(e?.message || 'Check your connection and try again.');
+    } finally {
+      setWindLoading(false);
     }
   };
 
@@ -362,6 +402,7 @@ export default function MapScreen() {
           ${conesScript}
           ${markersScript}
           ${grayscaleScript}
+          ${WIND_OVERLAY_SCRIPT}
         </script>
       </body>
       </html>
@@ -400,6 +441,9 @@ export default function MapScreen() {
           style={styles.map}
           javaScriptEnabled={true}
           domStorageEnabled={true}
+          onLoadEnd={() => {
+            if (windStartRef.current) webViewRef.current?.injectJavaScript(windStartRef.current);
+          }}
         />
 
         {/* Legend Overlay Card matching Web Portal */}
@@ -429,6 +473,34 @@ export default function MapScreen() {
             {heatMapMode ? 'Heat Map: ON' : 'Heat Map Mode'}
           </Text>
         </TouchableOpacity>
+
+        {/* Wind toggle - animated streaks blowing the way the live wind is
+            heading, with a direction/speed badge beside the button. */}
+        <TouchableOpacity
+          style={[styles.windBtn, windMode && styles.windBtnActive]}
+          onPress={toggleWind}
+          activeOpacity={0.88}
+          disabled={windLoading}
+          accessibilityRole="button"
+          accessibilityLabel={windMode ? 'Hide wind animation' : 'Show wind animation'}
+        >
+          {windLoading ? (
+            <ActivityIndicator size="small" color={WIND_COLOR} />
+          ) : (
+            <Feather name="wind" size={20} color={windMode ? COLORS.white : WIND_COLOR} />
+          )}
+        </TouchableOpacity>
+        {windMode && windWeather && (
+          <View style={styles.windBadge} pointerEvents="none">
+            <Ionicons
+              name="arrow-up"
+              size={13}
+              color={WIND_COLOR}
+              style={{ transform: [{ rotate: `${(windWeather.windDirectionDeg + 180) % 360}deg` }] }}
+            />
+            <Text style={styles.windBadgeText}>{windLabel(windWeather.windDirection, windWeather.windSpeed)}</Text>
+          </View>
+        )}
 
         {/* Live weather panel - shown alongside the heat signature so the
             conditions driving the prediction are visible at a glance. */}
@@ -484,6 +556,16 @@ export default function MapScreen() {
         iconColor={COLORS.danger}
         actions={[{ label: 'OK', variant: 'primary', onPress: () => setErrorDialog(null) }]}
         onRequestClose={() => setErrorDialog(null)}
+      />
+
+      <ThemedDialog
+        visible={!!windError}
+        title="Wind Unavailable"
+        message={`Couldn't load the live wind right now. ${windError ?? ''}`}
+        icon="cloud-offline-outline"
+        iconColor={COLORS.danger}
+        actions={[{ label: 'OK', variant: 'primary', onPress: () => setWindError(null) }]}
+        onRequestClose={() => setWindError(null)}
       />
     </View>
   );
@@ -697,9 +779,50 @@ const styles = StyleSheet.create({
   liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   liveDot: { width: 8, height: 8, borderRadius: 4 },
   liveText: { fontSize: 9.5, fontWeight: '800', letterSpacing: 0.8 },
+  windBtn: {
+    position: 'absolute',
+    top: 60,
+    right: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    borderWidth: 1,
+    borderColor: WIND_COLOR,
+    shadowColor: '#12301c',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  windBtnActive: {
+    backgroundColor: WIND_COLOR,
+  },
+  windBadge: {
+    position: 'absolute',
+    top: 69,
+    right: 66,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    borderWidth: 1,
+    borderColor: WIND_COLOR + '55',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    elevation: 3,
+  },
+  windBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0369a1',
+  },
   weatherCard: {
     position: 'absolute',
-    top: 62,
+    top: 114,
     right: 14,
     backgroundColor: 'rgba(255,255,255,0.94)',
     borderRadius: 14,

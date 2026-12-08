@@ -38,6 +38,13 @@ class RegisterRateThrottle(ScopedRateThrottle):
     scope = 'register'
 
 
+def _client_ip(request) -> str:
+    """The caller's IP, read the same way the rate limits read it (see
+    REST_FRAMEWORK['NUM_PROXIES']), so a forged X-Forwarded-For header can't
+    change it."""
+    return LoginRateThrottle().get_ident(request) or 'unknown'
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 @throttle_classes([RegisterRateThrottle])
@@ -81,9 +88,13 @@ def login_user(request):
     if not username or not password:
         return Response({"detail": INVALID_CREDENTIALS_MSG}, status=status.HTTP_401_UNAUTHORIZED)
 
+    # Lock out the (username, client IP) pair rather than the username alone:
+    # otherwise anyone who knows a username could keep its real owner locked
+    # out just by sending three wrong passwords every few minutes.
     norm_username = username.strip().lower()
-    lockout_key = f"lockout_until_{norm_username}"
-    attempts_key = f"failed_attempts_{norm_username}"
+    client_ip = _client_ip(request)
+    lockout_key = f"lockout_until_{norm_username}_{client_ip}"
+    attempts_key = f"failed_attempts_{norm_username}_{client_ip}"
 
     lockout_until = cache.get(lockout_key)
     now = time.time()
@@ -112,7 +123,7 @@ def login_user(request):
             cache.delete(attempts_key)
             _log(
                 action_type='LOGIN_LOCKED',
-                details=f"Account locked after {MAX_FAILED_ATTEMPTS} failed attempts for username '{username}'.",
+                details=f"Account locked after {MAX_FAILED_ATTEMPTS} failed attempts for username '{username}' from {client_ip}.",
             )
             return Response(
                 {"detail": "Too many failed login attempts. Please try again in a few minutes."},
@@ -122,7 +133,7 @@ def login_user(request):
             cache.set(attempts_key, failed_attempts, timeout=LOCKOUT_DURATION)
             _log(
                 action_type='LOGIN_FAILED',
-                details=f"Failed login attempt #{failed_attempts} for username '{username}'.",
+                details=f"Failed login attempt #{failed_attempts} for username '{username}' from {client_ip}.",
             )
             return Response(
                 {"detail": INVALID_CREDENTIALS_MSG},

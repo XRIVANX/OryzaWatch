@@ -122,6 +122,8 @@ export type AlertSeverity = 'INFO' | 'WARNING' | 'CRITICAL' | 'SUCCESS';
 export interface Alert {
   id: number;
   hotspot: number | null;
+  /** False once the linked hotspot is resolved; null when there is none. */
+  hotspot_active?: boolean | null;
   title: string;
   message: string;
   severity: AlertSeverity;
