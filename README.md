@@ -120,8 +120,8 @@ cd OryzaWatch
 cp oryzawatch_backend/.env.example oryzawatch_backend/.env
 # Edit .env with your DB credentials and Django SECRET_KEY
 
-# 3. Launch all services
-docker compose up --build
+# 3. Launch all services (the --env-file gives MySQL the same DB_PASSWORD)
+docker compose --env-file oryzawatch_backend/.env up --build
 ```
 
 | Service | URL |

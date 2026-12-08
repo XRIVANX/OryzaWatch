@@ -46,8 +46,10 @@ services:
     image: mysql:8.0
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: oryzawatch_db
-      MYSQL_ROOT_PASSWORD: Rivan2004
+      # Taken from oryzawatch_backend/.env (passed with --env-file, see the
+      # notes below), so the password is never written in this file.
+      MYSQL_DATABASE: ${DB_NAME:-oryzawatch_db}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Run with --env-file oryzawatch_backend/.env so DB_PASSWORD is set}
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
@@ -63,4 +65,8 @@ volumes:
 # Notes:
 # - On Windows, device connection to the Expo server sometimes requires using the "Tunnel" option in Expo or
 #   configuring the host networking appropriately. For building native Android/iOS binaries, additional native toolchains are required.
-# - The backend uses the .env file at oryzawatch_backend/.env — review its DB_* values. The compose file sets a MySQL server with the password above; change as needed.
+# - Start with:  docker compose --env-file oryzawatch_backend/.env up --build
+#   That .env is the one place the DB password lives: the backend reads it as DB_PASSWORD
+#   and the db service uses the same value as the MySQL root password. DB_USER must be root.
+# - The backend container can't detect your PC's Wi-Fi IP, so add it to ALLOWED_HOSTS in
+#   oryzawatch_backend/.env for the phone to reach the API.

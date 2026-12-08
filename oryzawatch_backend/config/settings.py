@@ -12,7 +12,9 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 # pyrefly: ignore [missing-import]
-from decouple import config
+from decouple import config, Csv
+
+from config.hosts import local_ipv4_addresses, web_origins
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -31,8 +33,19 @@ SECRET_KEY = config('SECRET_KEY')
 # secure-by-default. Set DEBUG=False in .env when exposing the pentest target.
 DEBUG = config('DEBUG', default=False, cast=bool)
 
-# Comma-separated list of hosts allowed to serve this app (e.g. "127.0.0.1,localhost").
-ALLOWED_HOSTS = ['*']  # Allow LAN connections from mobile app in development
+# Hosts this server answers to. Never '*': a wildcard accepts forged Host
+# headers. ALLOWED_HOSTS in .env is a comma-separated list; 10.0.2.2 is how
+# the Android emulator reaches this PC. This PC's own Wi-Fi/LAN IPs are added
+# automatically so the phone keeps working on any network (restart runserver
+# after switching Wi-Fi). Set ALLOW_LAN_HOSTS=False to turn that off, e.g. in
+# Docker, where the container can't see the host's LAN IP: list it in
+# ALLOWED_HOSTS instead.
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='127.0.0.1,localhost', cast=Csv())
+for _host in ['127.0.0.1', 'localhost', '10.0.2.2'] + (
+    local_ipv4_addresses() if config('ALLOW_LAN_HOSTS', default=True, cast=bool) else []
+):
+    if _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)
 
 
 
@@ -159,17 +172,18 @@ STATIC_URL = 'static/'
 # Tell Django to use your upcoming custom user role model instead of the default one
 AUTH_USER_MODEL = 'users.User'
 
-# Allow React local development environments and mobile apps to request endpoints securely
-CORS_ALLOW_ALL_ORIGINS = True
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",   # Standard React dev port
-    "http://localhost:5173",   # Vite React dev port
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:5173",
+# Which web pages may call the API from a browser: only this project's own web
+# app, served from one of this server's allowed hosts on a web-app port
+# (Vite dev 5173, Vite preview 4173, Docker web 3000, Expo web 8081). Extra
+# origins go in CORS_ALLOWED_ORIGINS in .env. The mobile app is not a browser
+# and isn't affected by CORS.
+CORS_ALLOWED_ORIGINS = web_origins(ALLOWED_HOSTS, ['5173', '4173', '3000', '8081']) + [
+    origin for origin in config('CORS_ALLOWED_ORIGINS', default='', cast=Csv())
 ]
 
-# Allows React to send authentication header tokens safely
-CORS_ALLOW_CREDENTIALS = True
+# Both apps send the JWT in the Authorization header, not in cookies, so
+# browsers never need to send cookies cross-origin.
+CORS_ALLOW_CREDENTIALS = False
 
 # Configure Media directories to store uploaded Leaf Images
 import os
@@ -221,6 +235,11 @@ REST_FRAMEWORK = {
     ),
     # IP-based rate limiting. 'anon' covers unauthenticated brute-force on
     # login/register; the 'login' scope is applied explicitly on the auth views.
+    # NUM_PROXIES=0 makes rate limits (and the login lockout) use the real
+    # connecting IP. Left unset, DRF trusts the X-Forwarded-For header, so any
+    # client could dodge every limit by sending a new fake IP each time. Set
+    # NUM_PROXIES in .env only if a reverse proxy (e.g. nginx) sits in front.
+    'NUM_PROXIES': config('NUM_PROXIES', default=0, cast=int),
     'DEFAULT_THROTTLE_CLASSES': (
         'rest_framework.throttling.AnonRateThrottle',
         'rest_framework.throttling.UserRateThrottle',
