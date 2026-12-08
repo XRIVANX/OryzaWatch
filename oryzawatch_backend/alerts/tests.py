@@ -234,3 +234,45 @@ class AutomaticMunicipalityWeatherTestCase(APITestCase):
         # Still humid next sweep -> no duplicates.
         run_all_municipality_weather_checks(force=True)
         self.assertEqual(Alert.objects.filter(title='High Humidity').count(), first)
+
+
+class AlertHotspotActiveTestCase(APITestCase):
+    """The phone hides the outbreak banner once its hotspot is resolved, so
+    the alert list must say whether each alert's hotspot is still active."""
+
+    def setUp(self):
+        from analytics.models import DiseaseHotspot
+        from diagnostics.models import LeafScan
+        self.user = User.objects.create_user(
+            username='farmer1', password='Password123!', role='FARMER')
+        scan = LeafScan.objects.create(
+            reporter=self.user, image='leaf_scans/x.jpg', detected_disease='BLAST',
+            confidence_score=0.9, latitude='7.000000', longitude='125.000000')
+        self.hotspot = DiseaseHotspot.objects.create(
+            scan=scan, status='CRITICAL', temperature=30.0, humidity=80.0,
+            wind_speed=5.0, wind_direction_deg=45, wind_cardinal='NE')
+        Alert.objects.create(recipient=self.user, hotspot=self.hotspot,
+                             title='Critical Outbreak', message='Rice Blast Detected',
+                             severity='CRITICAL')
+        Alert.objects.create(recipient=self.user, title='Notice',
+                             message='No hotspot', severity='INFO')
+
+    def _list(self):
+        self.client.force_authenticate(self.user)
+        with patch('alerts.views._maybe_check_weather'):
+            resp = self.client.get('/api/alerts/')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        rows = resp.data['results'] if isinstance(resp.data, dict) else resp.data
+        return {a['title']: a for a in rows}
+
+    def test_active_hotspot_alert_is_flagged_active(self):
+        self.assertIs(self._list()['Critical Outbreak']['hotspot_active'], True)
+
+    def test_resolved_hotspot_alert_is_flagged_inactive(self):
+        self.hotspot.status = 'RESOLVED'
+        self.hotspot.is_active = False
+        self.hotspot.save()
+        self.assertIs(self._list()['Critical Outbreak']['hotspot_active'], False)
+
+    def test_alert_without_hotspot_has_null_flag(self):
+        self.assertIsNone(self._list()['Notice']['hotspot_active'])

@@ -95,8 +95,11 @@ export default function HomeScreen() {
   }, [fetchData, fetchWeatherData]);
 
   // ── Derived data ────────────────────────────────────────────────────────────
-  const criticalAlert = alerts.find((a) => a.severity === 'CRITICAL' && !a.is_read);
-  const warningAlert = alerts.find((a) => a.severity === 'WARNING' && !a.is_read);
+  // An outbreak alert stops being banner-worthy once MAO resolves (marks safe)
+  // its hotspot; it stays in the Alerts tab as history.
+  const bannerable = alerts.filter((a) => !a.is_read && a.hotspot_active !== false);
+  const criticalAlert = bannerable.find((a) => a.severity === 'CRITICAL');
+  const warningAlert = bannerable.find((a) => a.severity === 'WARNING');
   const bannerAlert = criticalAlert || warningAlert;
 
   // hotspots is every ACTIVE hotspot system-wide, not just this farmer's own -
