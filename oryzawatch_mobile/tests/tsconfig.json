@@ -1,0 +1,10 @@
+{
+  // Tests run under Node's built-in runner (node --test "tests/*.test.ts"),
+  // so they need Node's types (node:test, node:assert). Kept out of the app's
+  // root tsconfig so React Native code doesn't see Node globals.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["./**/*.ts"]
+}
