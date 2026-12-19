@@ -29,11 +29,130 @@ const DEFAULT_CENTER: [number, number] = [7.45, 125.6]; // Davao del Norte fallb
 
 // Fixed tabs regardless of what data exists yet, per the MAO's request to
 // always be able to switch between the whole map and either municipality.
-const TABS: { key: string; label: string }[] = [
-  { key: 'ALL', label: 'Whole Map' },
+// "Whole Map" is its own button; the municipalities sit under a
+// "Davao del Norte" province dropdown.
+const PROVINCE_LABEL = 'Davao del Norte';
+const MUNICIPALITIES: { key: string; label: string }[] = [
   { key: 'ASUNCION', label: 'Asuncion' },
   { key: 'CARMEN', label: 'Carmen' },
 ];
+const PROVINCE_KEY = 'DAVAO_DEL_NORTE';
+// Approximate extent of Davao del Norte (incl. Samal and Talaingod), used to
+// frame the map when the whole province is selected.
+const PROVINCE_BOUNDS: [[number, number], [number, number]] = [
+  [6.95, 125.4],
+  [7.75, 126.05],
+];
+const PROVINCE_OPTIONS: { key: string; label: string }[] = [
+  { key: PROVINCE_KEY, label: `All of ${PROVINCE_LABEL}` },
+  ...MUNICIPALITIES,
+];
+const TABS: { key: string; label: string }[] = [
+  { key: 'ALL', label: 'Whole Map' },
+  { key: PROVINCE_KEY, label: PROVINCE_LABEL },
+  ...MUNICIPALITIES,
+];
+
+const tabButtonStyle = (active: boolean): React.CSSProperties => ({
+  padding: '8px 18px',
+  background: active ? 'var(--leaf-primary)' : '#ffffff',
+  borderColor: active ? 'var(--leaf-primary)' : 'var(--border)',
+  color: active ? '#ffffff' : 'var(--text-secondary)',
+  fontWeight: active ? 700 : 500,
+});
+
+interface ProvinceDropdownProps {
+  activeTab: string;
+  onSelect: (key: string) => void;
+}
+
+const ProvinceDropdown: React.FC<ProvinceDropdownProps> = ({ activeTab, onSelect }) => {
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const isProvince = activeTab === PROVINCE_KEY;
+  const selected = MUNICIPALITIES.find((m) => m.key === activeTab);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapperRef} style={{ position: 'relative' }}>
+      <button
+        type="button"
+        className="btn btn-outline"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={{ ...tabButtonStyle(isProvince || !!selected), display: 'flex', alignItems: 'center', gap: '8px' }}
+      >
+        <span>{selected ? `${PROVINCE_LABEL} · ${selected.label}` : PROVINCE_LABEL}</span>
+        <span style={{ fontSize: '10px', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>▼</span>
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          aria-label={`${PROVINCE_LABEL} municipalities`}
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 6px)',
+            left: 0,
+            minWidth: '100%',
+            margin: 0,
+            padding: '6px',
+            listStyle: 'none',
+            background: '#ffffff',
+            border: '1px solid var(--border)',
+            borderRadius: 'var(--radius-sm, 8px)',
+            boxShadow: '0 8px 24px rgba(12,30,20,0.15)',
+            zIndex: 1100,
+          }}
+        >
+          {PROVINCE_OPTIONS.map((m) => {
+            const isActive = m.key === activeTab;
+            return (
+              <li key={m.key} role="option" aria-selected={isActive}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelect(m.key);
+                    setOpen(false);
+                  }}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '8px 12px',
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    background: isActive ? 'var(--leaf-primary)' : 'transparent',
+                    color: isActive ? '#ffffff' : 'var(--text-primary)',
+                    fontWeight: isActive ? 700 : 500,
+                  }}
+                >
+                  {m.label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 // A raw-Leaflet popup is just an HTML string, so a button inside it can't
 // call a React prop directly - it calls this single global instead, which
@@ -125,11 +244,12 @@ interface RiceFieldMapProps {
   hotspots: DiseaseHotspot[];
   focusHotspotId?: number | null;
   cones: HeatMapCone[];
+  frameBounds?: [[number, number], [number, number]] | null;
   onEditFarm: (farm: Farm) => void;
   onManageHotspot: (hotspot: DiseaseHotspot) => void;
 }
 
-const RiceFieldMap: React.FC<RiceFieldMapProps> = ({ farms, hotspots, focusHotspotId, cones, onEditFarm, onManageHotspot }) => {
+const RiceFieldMap: React.FC<RiceFieldMapProps> = ({ farms, hotspots, focusHotspotId, cones, frameBounds, onEditFarm, onManageHotspot }) => {
   const mapElement = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -316,6 +436,8 @@ const RiceFieldMap: React.FC<RiceFieldMapProps> = ({ farms, hotspots, focusHotsp
       const m = focusMarker as L.Marker;
       map.setView(m.getLatLng(), 16);
       m.openPopup();
+    } else if (frameBounds) {
+      map.fitBounds(L.latLngBounds(frameBounds), { padding: [20, 20] });
     } else if (boundsPoints.length === 1) {
       map.setView(boundsPoints[0], 15);
     } else if (boundsPoints.length > 1) {
@@ -325,7 +447,7 @@ const RiceFieldMap: React.FC<RiceFieldMapProps> = ({ farms, hotspots, focusHotsp
     return () => {
       map.remove();
     };
-  }, [farms, hotspots, focusHotspotId, cones]);
+  }, [farms, hotspots, focusHotspotId, cones, frameBounds]);
 
   return <div ref={mapElement} className="rice-field-map" aria-label="Farm and disease hotspot map" />;
 };
@@ -390,8 +512,17 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
     return map;
   }, [farms]);
 
+  // Whole Map shows everything; the province view shows every farm in its
+  // municipalities; a municipality shows only its own farms.
+  const matchesTab = (municipality: string | undefined) => {
+    if (activeTab === 'ALL') return true;
+    if (activeTab === PROVINCE_KEY) return MUNICIPALITIES.some((m) => m.key === municipality);
+    return municipality === activeTab;
+  };
+
   const visibleFarms = useMemo(
-    () => (activeTab === 'ALL' ? farms : farms.filter((f) => f.municipality === activeTab)),
+    () => farms.filter((f) => matchesTab(f.municipality)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [farms, activeTab]
   );
 
@@ -400,8 +531,9 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
       hotspots.filter((h) => {
         if (activeTab === 'ALL') return true;
         const farm = farmsByUsername.get(h.scan.reporter_username);
-        return farm?.municipality === activeTab;
+        return matchesTab(farm?.municipality);
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [hotspots, farmsByUsername, activeTab]
   );
 
@@ -466,22 +598,14 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
       <div className="layout-content">
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: '10px' }}>
-            {TABS.map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className="btn btn-outline"
-                style={{
-                  padding: '8px 18px',
-                  background: activeTab === tab.key ? 'var(--leaf-primary)' : '#ffffff',
-                  borderColor: activeTab === tab.key ? 'var(--leaf-primary)' : 'var(--border)',
-                  color: activeTab === tab.key ? '#ffffff' : 'var(--text-secondary)',
-                  fontWeight: activeTab === tab.key ? 700 : 500,
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
+            <button
+              onClick={() => setActiveTab('ALL')}
+              className="btn btn-outline"
+              style={tabButtonStyle(activeTab === 'ALL')}
+            >
+              Whole Map
+            </button>
+            <ProvinceDropdown activeTab={activeTab} onSelect={setActiveTab} />
           </div>
 
           <button
@@ -525,13 +649,14 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
                 hotspots={visibleHotspots}
                 focusHotspotId={focusHotspotId}
                 cones={heatMapMode ? cones : []}
+                frameBounds={activeTab === PROVINCE_KEY ? PROVINCE_BOUNDS : null}
                 onEditFarm={setEditingFarm}
                 onManageHotspot={(h) => { setManagingHotspot(h); setStatusError(null); }}
               />
             )}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <WeatherWidget municipality={activeTab === 'ALL' ? 'ASUNCION' : activeTab} />
+            <WeatherWidget municipality={activeTab === 'ALL' || activeTab === PROVINCE_KEY ? 'ASUNCION' : activeTab} />
             <ThreatAssessment
               municipality={TABS.find((t) => t.key === activeTab)?.label ?? 'Whole Map'}
               farms={visibleFarms}
