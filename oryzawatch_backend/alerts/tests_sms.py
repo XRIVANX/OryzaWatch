@@ -228,3 +228,34 @@ class AlertServicesSmsTestCase(TestCase):
             created = notify_report(self.hotspot)
         self.assertGreaterEqual(created, 1)
         self.assertTrue(Alert.objects.filter(recipient=self.admin, title='Critical Outbreak').exists())
+
+
+@patch('alerts.management.commands.send_test_sms.send_sms')
+class SendTestSmsCommandTestCase(SimpleTestCase):
+    def _run(self, number):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command('send_test_sms', number, stdout=out)
+        return out.getvalue()
+
+    @override_settings(SMS_BACKEND='log')
+    def test_sends_to_normalized_number(self, mock_send):
+        mock_send.return_value = True
+        output = self._run('0912 345 6789')
+        mock_send.assert_called_once_with(
+            ['+639123456789'], build_sms_text('Test', 'SMS alerts are working.'))
+        self.assertIn('+63912****789', output)
+        self.assertIn('log', output)
+
+    def test_invalid_number_errors(self, mock_send):
+        from django.core.management.base import CommandError
+        with self.assertRaises(CommandError):
+            self._run('12345')
+        mock_send.assert_not_called()
+
+    def test_failed_send_errors(self, mock_send):
+        from django.core.management.base import CommandError
+        mock_send.return_value = False
+        with self.assertRaisesRegex(CommandError, 'gateway settings'):
+            self._run('09123456789')
