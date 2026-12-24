@@ -293,3 +293,20 @@ if SECURE_SSL:
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# ---------------------------------------------------------------------------
+# SMS alerts (alerts/sms.py). Urgent alerts are also texted through an Android
+# phone running "SMS Gateway for Android" (sms-gate.app).
+#   SMS_BACKEND=log      -> write texts to the server log only (default)
+#   SMS_BACKEND=smsgate  -> send through the gateway below
+# Cloud mode URL: https://api.sms-gate.app/3rdparty/v1
+# Local mode URL: http://<phone-ip>:8080 (phone and server on the same Wi-Fi)
+# Username/password come from the app on the phone - keep them in .env only.
+# ---------------------------------------------------------------------------
+SMS_BACKEND = config('SMS_BACKEND', default='log')
+SMS_GATEWAY_URL = config('SMS_GATEWAY_URL', default='https://api.sms-gate.app/3rdparty/v1')
+SMS_GATEWAY_USERNAME = config('SMS_GATEWAY_USERNAME', default='')
+SMS_GATEWAY_PASSWORD = config('SMS_GATEWAY_PASSWORD', default='')
+# Send on a background thread so scan uploads / alert polls never wait on SMS.
+SMS_ASYNC = config('SMS_ASYNC', default=True, cast=bool)
+SMS_TIMEOUT_SECONDS = config('SMS_TIMEOUT_SECONDS', default=10, cast=int)
