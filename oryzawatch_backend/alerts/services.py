@@ -9,6 +9,9 @@ no hardcoded sample text - built around these events:
   SUCCESS   - a farm reports recovery (notify_recovery, wired in Phase 3)
   WARNING/  - a registered farm's own live weather crosses a risk line
   INFO        (notify_farm_weather; thresholds in alerts/weather_monitor.py)
+
+CRITICAL alerts and Storm Warnings are also sent by SMS (alerts/sms.py), right
+after the in-app alert is saved - so the dedupe checks below gate texts too.
 """
 from datetime import timedelta
 
@@ -16,6 +19,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from .models import Alert
+from .sms import send_alert_sms
 
 User = get_user_model()
 
@@ -49,11 +53,14 @@ def _recently_sent_to(hotspot, title, recipient_id):
 
 
 def _bulk_create(recipients, hotspot, title, message, severity):
+    recipients = list(recipients)  # callers pass QuerySets; iterate once
     alerts = [
         Alert(recipient=user, hotspot=hotspot, title=title, message=message, severity=severity)
         for user in recipients
     ]
-    return len(Alert.objects.bulk_create(alerts))
+    created = len(Alert.objects.bulk_create(alerts))
+    send_alert_sms(recipients, title, message, severity)
+    return created
 
 
 def _recently_sent_generic(recipient_id, title):
@@ -188,6 +195,7 @@ def notify_incoming_spread(hotspot, in_cone_farms, out_of_cone_farms):
             f"and inspect your leaves daily for the next few days."
         )
         Alert.objects.create(recipient=farm.farmer, hotspot=hotspot, title=title_in, message=message, severity='CRITICAL')
+        send_alert_sms([farm.farmer], title_in, message, 'CRITICAL')
         notified += 1
 
     for farm in out_of_cone_farms:
@@ -198,6 +206,7 @@ def notify_incoming_spread(hotspot, in_cone_farms, out_of_cone_farms):
             f"projected spread path of the nearby {disease_label} outbreak. Stay alert and keep monitoring."
         )
         Alert.objects.create(recipient=farm.farmer, hotspot=hotspot, title=title_out, message=message, severity='INFO')
+        send_alert_sms([farm.farmer], title_out, message, 'INFO')
         notified += 1
 
     return notified

@@ -153,3 +153,78 @@ class SendAlertSmsTestCase(TestCase):
         users = [_user('a', '09123456789')]
         with self.assertLogs('alerts.sms', 'ERROR'):
             send_alert_sms(users, 'Storm Warning', 'Rough.', 'WARNING')  # must not raise
+
+
+STORM = {'title': 'Storm Warning', 'message': 'Rough weather.', 'severity': 'WARNING'}
+
+
+@override_settings(SMS_ASYNC=False)
+@patch('alerts.sms.send_sms', return_value=True)
+class AlertServicesSmsTestCase(TestCase):
+    """Urgent alerts created in alerts/services.py are also texted."""
+
+    def setUp(self):
+        from analytics.models import DiseaseHotspot
+        from diagnostics.models import LeafScan
+        self.farmer = _user('smsfarmer', '09123456789', role='FARMER',
+                            municipality='ASUNCION', barangay='Ising')
+        self.admin = _user('smsadmin', '09998887777', role='MAO_ADMIN',
+                           municipality='ASUNCION', barangay='Ising')
+        scan = LeafScan.objects.create(
+            reporter=self.farmer, image='leaf_scans/x.jpg', detected_disease='BLAST',
+            confidence_score=0.9, latitude='7.000000', longitude='125.000000')
+        self.hotspot = DiseaseHotspot.objects.create(
+            scan=scan, status='CRITICAL', temperature=30.0, humidity=80.0,
+            wind_speed=5.0, wind_direction_deg=45, wind_cardinal='NE')
+
+    def test_storm_warning_is_texted(self, mock_send):
+        from .services import notify_area_weather
+        notify_area_weather('ASUNCION', [STORM])
+        mock_send.assert_called_once()
+        numbers, text = mock_send.call_args.args
+        self.assertCountEqual(numbers, ['+639123456789', '+639998887777'])
+        self.assertTrue(text.startswith('OryzaWatch: Storm Warning - '))
+
+    def test_high_humidity_is_not_texted(self, mock_send):
+        from .services import notify_area_weather
+        created = notify_area_weather(
+            'ASUNCION', [{'title': 'High Humidity', 'message': 'Humid.', 'severity': 'WARNING'}])
+        self.assertEqual(created, 2)
+        mock_send.assert_not_called()
+
+    def test_repeat_storm_within_window_not_texted_again(self, mock_send):
+        from .services import notify_area_weather
+        notify_area_weather('ASUNCION', [STORM])
+        notify_area_weather('ASUNCION', [STORM])
+        self.assertEqual(mock_send.call_count, 1)
+
+    def test_report_texts_admin(self, mock_send):
+        from .services import notify_report
+        notify_report(self.hotspot)
+        mock_send.assert_called_once()
+        self.assertEqual(mock_send.call_args.args[0], ['+639998887777'])
+
+    def _farm(self):
+        from farms.models import Farm
+        return Farm.objects.create(
+            farmer=self.farmer, latitude='7.450000', longitude='125.570000', size_hectares=1.0)
+
+    def test_incoming_spread_texts_in_cone_farmer(self, mock_send):
+        from .services import notify_incoming_spread
+        notify_incoming_spread(self.hotspot, [self._farm()], [])
+        mock_send.assert_called_once()
+        self.assertEqual(mock_send.call_args.args[0], ['+639123456789'])
+
+    def test_incoming_spread_all_clear_is_not_texted(self, mock_send):
+        from .services import notify_incoming_spread
+        notify_incoming_spread(self.hotspot, [], [self._farm()])
+        mock_send.assert_not_called()
+
+    def test_gateway_failure_keeps_in_app_alert(self, mock_send):
+        from .models import Alert
+        from .services import notify_report
+        mock_send.side_effect = RuntimeError('gateway down')
+        with self.assertLogs('alerts.sms', 'ERROR'):
+            created = notify_report(self.hotspot)
+        self.assertGreaterEqual(created, 1)
+        self.assertTrue(Alert.objects.filter(recipient=self.admin, title='Critical Outbreak').exists())
