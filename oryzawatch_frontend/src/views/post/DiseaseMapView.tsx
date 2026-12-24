@@ -6,7 +6,15 @@ import FarmBoundaryEditor from '../../components/profile/FarmBoundaryEditor';
 import WeatherWidget from '../../components/feed/WeatherWidget';
 import { farmApi, analyticsApi } from '../../utils/api';
 import { destinationPoint } from '../../utils/geo';
+import { windFlowVector, windLabel } from '../../utils/wind';
+import { createWindOverlay, type WindOverlay } from '../../utils/windOverlay';
+import { fetchWeather, type CurrentWeather } from '../../services/weather';
 import type { Farm, DiseaseHotspot, HotspotStatus } from '../../types';
+
+// Wind animation colour, shared with the mobile app's wind button.
+const WIND_COLOR = '#0ea5e9';
+// Live wind is re-fetched this often while the animation is on.
+const WIND_REFRESH_MS = 10 * 60 * 1000;
 
 // Which forecast days get a labelled distance ring in Heat Map Mode.
 const REFERENCE_DAYS = [1, 3, 5];
@@ -29,11 +37,130 @@ const DEFAULT_CENTER: [number, number] = [7.45, 125.6]; // Davao del Norte fallb
 
 // Fixed tabs regardless of what data exists yet, per the MAO's request to
 // always be able to switch between the whole map and either municipality.
-const TABS: { key: string; label: string }[] = [
-  { key: 'ALL', label: 'Whole Map' },
+// "Whole Map" is its own button; the municipalities sit under a
+// "Davao del Norte" province dropdown.
+const PROVINCE_LABEL = 'Davao del Norte';
+const MUNICIPALITIES: { key: string; label: string }[] = [
   { key: 'ASUNCION', label: 'Asuncion' },
   { key: 'CARMEN', label: 'Carmen' },
 ];
+const PROVINCE_KEY = 'DAVAO_DEL_NORTE';
+// Approximate extent of Davao del Norte (incl. Samal and Talaingod), used to
+// frame the map when the whole province is selected.
+const PROVINCE_BOUNDS: [[number, number], [number, number]] = [
+  [6.95, 125.4],
+  [7.75, 126.05],
+];
+const PROVINCE_OPTIONS: { key: string; label: string }[] = [
+  { key: PROVINCE_KEY, label: `All of ${PROVINCE_LABEL}` },
+  ...MUNICIPALITIES,
+];
+const TABS: { key: string; label: string }[] = [
+  { key: 'ALL', label: 'Whole Map' },
+  { key: PROVINCE_KEY, label: PROVINCE_LABEL },
+  ...MUNICIPALITIES,
+];
+
+const tabButtonStyle = (active: boolean): React.CSSProperties => ({
+  padding: '8px 18px',
+  background: active ? 'var(--leaf-primary)' : '#ffffff',
+  borderColor: active ? 'var(--leaf-primary)' : 'var(--border)',
+  color: active ? '#ffffff' : 'var(--text-secondary)',
+  fontWeight: active ? 700 : 500,
+});
+
+interface ProvinceDropdownProps {
+  activeTab: string;
+  onSelect: (key: string) => void;
+}
+
+const ProvinceDropdown: React.FC<ProvinceDropdownProps> = ({ activeTab, onSelect }) => {
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const isProvince = activeTab === PROVINCE_KEY;
+  const selected = MUNICIPALITIES.find((m) => m.key === activeTab);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapperRef} style={{ position: 'relative' }}>
+      <button
+        type="button"
+        className="btn btn-outline"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={{ ...tabButtonStyle(isProvince || !!selected), display: 'flex', alignItems: 'center', gap: '8px' }}
+      >
+        <span>{selected ? `${PROVINCE_LABEL} · ${selected.label}` : PROVINCE_LABEL}</span>
+        <span style={{ fontSize: '10px', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>▼</span>
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          aria-label={`${PROVINCE_LABEL} municipalities`}
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 6px)',
+            left: 0,
+            minWidth: '100%',
+            margin: 0,
+            padding: '6px',
+            listStyle: 'none',
+            background: '#ffffff',
+            border: '1px solid var(--border)',
+            borderRadius: 'var(--radius-sm, 8px)',
+            boxShadow: '0 8px 24px rgba(12,30,20,0.15)',
+            zIndex: 1100,
+          }}
+        >
+          {PROVINCE_OPTIONS.map((m) => {
+            const isActive = m.key === activeTab;
+            return (
+              <li key={m.key} role="option" aria-selected={isActive}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelect(m.key);
+                    setOpen(false);
+                  }}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '8px 12px',
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    background: isActive ? 'var(--leaf-primary)' : 'transparent',
+                    color: isActive ? '#ffffff' : 'var(--text-primary)',
+                    fontWeight: isActive ? 700 : 500,
+                  }}
+                >
+                  {m.label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 // A raw-Leaflet popup is just an HTML string, so a button inside it can't
 // call a React prop directly - it calls this single global instead, which
@@ -125,12 +252,25 @@ interface RiceFieldMapProps {
   hotspots: DiseaseHotspot[];
   focusHotspotId?: number | null;
   cones: HeatMapCone[];
+  frameBounds?: [[number, number], [number, number]] | null;
+  /** Streak velocity from windFlowVector(), or null when the wind is off. */
+  wind?: { dx: number; dy: number } | null;
   onEditFarm: (farm: Farm) => void;
   onManageHotspot: (hotspot: DiseaseHotspot) => void;
 }
 
-const RiceFieldMap: React.FC<RiceFieldMapProps> = ({ farms, hotspots, focusHotspotId, cones, onEditFarm, onManageHotspot }) => {
+const RiceFieldMap: React.FC<RiceFieldMapProps> = ({ farms, hotspots, focusHotspotId, cones, frameBounds, wind, onEditFarm, onManageHotspot }) => {
   const mapElement = useRef<HTMLDivElement>(null);
+  // The map is rebuilt whenever its data changes; the wind overlay is rebuilt
+  // with it, and windRef lets the new one pick the streaks straight back up.
+  const windOverlayRef = useRef<WindOverlay | null>(null);
+  const windRef = useRef(wind);
+
+  useEffect(() => {
+    windRef.current = wind;
+    if (wind) windOverlayRef.current?.start(wind.dx, wind.dy);
+    else windOverlayRef.current?.stop();
+  }, [wind]);
 
   useEffect(() => {
     window.__owMapEditFarm = (farmId: number) => {
@@ -314,18 +454,26 @@ const RiceFieldMap: React.FC<RiceFieldMapProps> = ({ farms, hotspots, focusHotsp
 
     if (focusMarker) {
       const m = focusMarker as L.Marker;
-      map.setView(m.getLatLng(), 16);
+      map.setView(m.getLatLng(), 16, { animate: false });
       m.openPopup();
+    } else if (frameBounds) {
+      map.fitBounds(L.latLngBounds(frameBounds), { padding: [20, 20], animate: false });
     } else if (boundsPoints.length === 1) {
-      map.setView(boundsPoints[0], 15);
+      map.setView(boundsPoints[0], 15, { animate: false });
     } else if (boundsPoints.length > 1) {
-      map.fitBounds(L.latLngBounds(boundsPoints), { padding: [40, 40], maxZoom: 15 });
+      map.fitBounds(L.latLngBounds(boundsPoints), { padding: [40, 40], maxZoom: 15, animate: false });
     }
 
+    const windOverlay = createWindOverlay(map);
+    windOverlayRef.current = windOverlay;
+    if (windRef.current) windOverlay.start(windRef.current.dx, windRef.current.dy);
+
     return () => {
+      windOverlay.destroy();
+      if (windOverlayRef.current === windOverlay) windOverlayRef.current = null;
       map.remove();
     };
-  }, [farms, hotspots, focusHotspotId, cones]);
+  }, [farms, hotspots, focusHotspotId, cones, frameBounds]);
 
   return <div ref={mapElement} className="rice-field-map" aria-label="Farm and disease hotspot map" />;
 };
@@ -347,6 +495,9 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
   const [heatMapMode, setHeatMapMode] = useState(false);
   const [cones, setCones] = useState<HeatMapCone[]>([]);
   const [predicting, setPredicting] = useState(false);
+  const [windMode, setWindMode] = useState(false);
+  const [windWeather, setWindWeather] = useState<CurrentWeather | null>(null);
+  const [windLoading, setWindLoading] = useState(false);
 
   const fetchData = () => {
     setLoading(true);
@@ -390,8 +541,17 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
     return map;
   }, [farms]);
 
+  // Whole Map shows everything; the province view shows every farm in its
+  // municipalities; a municipality shows only its own farms.
+  const matchesTab = (municipality: string | undefined) => {
+    if (activeTab === 'ALL') return true;
+    if (activeTab === PROVINCE_KEY) return MUNICIPALITIES.some((m) => m.key === municipality);
+    return municipality === activeTab;
+  };
+
   const visibleFarms = useMemo(
-    () => (activeTab === 'ALL' ? farms : farms.filter((f) => f.municipality === activeTab)),
+    () => farms.filter((f) => matchesTab(f.municipality)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [farms, activeTab]
   );
 
@@ -400,8 +560,9 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
       hotspots.filter((h) => {
         if (activeTab === 'ALL') return true;
         const farm = farmsByUsername.get(h.scan.reporter_username);
-        return farm?.municipality === activeTab;
+        return matchesTab(farm?.municipality);
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [hotspots, farmsByUsername, activeTab]
   );
 
@@ -433,6 +594,57 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
       setPredicting(false);
     }
   };
+
+  // Wind animation (same as the mobile map): live wind for the selected
+  // municipality, drawn as streaks blowing the way the wind is heading.
+  // Whole Map and the province view use Asuncion's wind, like the weather card.
+  const weatherMunicipality = activeTab === 'ALL' || activeTab === PROVINCE_KEY ? 'ASUNCION' : activeTab;
+
+  useEffect(() => {
+    if (!windMode) return;
+    const controller = new AbortController();
+    const load = async (first: boolean) => {
+      if (first) setWindLoading(true);
+      try {
+        setWindWeather(await fetchWeather(weatherMunicipality, controller.signal));
+      } catch {
+        if (controller.signal.aborted) return;
+        // Only give up on the first load; a failed refresh keeps the last wind.
+        if (first) {
+          setWindMode(false);
+          window.alert("Couldn't load the live wind right now. Check your connection and try again.");
+        }
+      } finally {
+        if (first && !controller.signal.aborted) setWindLoading(false);
+      }
+    };
+    load(true);
+    const refresh = window.setInterval(() => load(false), WIND_REFRESH_MS);
+    return () => {
+      controller.abort();
+      window.clearInterval(refresh);
+      setWindLoading(false);
+    };
+  }, [windMode, weatherMunicipality]);
+
+  const toggleWind = () => {
+    if (windMode) {
+      setWindMode(false);
+      setWindWeather(null);
+      return;
+    }
+    setWindWeather(null);
+    setWindMode(true);
+  };
+
+  // Stable while Heat Map Mode is off, so unrelated re-renders (wind loading,
+  // dialogs) don't rebuild the map and reset the admin's pan/zoom.
+  const mapCones = useMemo(() => (heatMapMode ? cones : []), [heatMapMode, cones]);
+
+  const windVector = useMemo(
+    () => (windMode && windWeather ? windFlowVector(windWeather.windDirectionDeg, windWeather.windSpeed) : null),
+    [windMode, windWeather]
+  );
 
   const handleStatusChange = async (statusValue: HotspotStatus) => {
     if (!managingHotspot) return;
@@ -466,24 +678,33 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
       <div className="layout-content">
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: '10px' }}>
-            {TABS.map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className="btn btn-outline"
-                style={{
-                  padding: '8px 18px',
-                  background: activeTab === tab.key ? 'var(--leaf-primary)' : '#ffffff',
-                  borderColor: activeTab === tab.key ? 'var(--leaf-primary)' : 'var(--border)',
-                  color: activeTab === tab.key ? '#ffffff' : 'var(--text-secondary)',
-                  fontWeight: activeTab === tab.key ? 700 : 500,
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
+            <button
+              onClick={() => setActiveTab('ALL')}
+              className="btn btn-outline"
+              style={tabButtonStyle(activeTab === 'ALL')}
+            >
+              Whole Map
+            </button>
+            <ProvinceDropdown activeTab={activeTab} onSelect={setActiveTab} />
           </div>
 
+          <div style={{ display: 'flex', gap: '10px' }}>
+          <button
+            onClick={toggleWind}
+            disabled={windLoading}
+            className="btn btn-outline"
+            aria-pressed={windMode}
+            aria-label={windMode ? 'Hide wind animation' : 'Show wind animation'}
+            style={{
+              padding: '8px 18px',
+              background: windMode ? WIND_COLOR : '#ffffff',
+              borderColor: WIND_COLOR,
+              color: windMode ? '#ffffff' : WIND_COLOR,
+              fontWeight: 700,
+            }}
+          >
+            💨 {windLoading ? 'Loading wind…' : windMode ? 'Wind: ON' : 'Wind'}
+          </button>
           <button
             onClick={toggleHeatMap}
             disabled={predicting}
@@ -498,6 +719,7 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
           >
             🌬️ {predicting ? 'Predicting…' : heatMapMode ? 'Heat Map: ON' : 'Heat Map Mode'}
           </button>
+          </div>
         </div>
 
         {error && (
@@ -520,18 +742,53 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
                 </p>
               </div>
             ) : (
-              <RiceFieldMap
-                farms={visibleFarms}
-                hotspots={visibleHotspots}
-                focusHotspotId={focusHotspotId}
-                cones={heatMapMode ? cones : []}
-                onEditFarm={setEditingFarm}
-                onManageHotspot={(h) => { setManagingHotspot(h); setStatusError(null); }}
-              />
+              <div style={{ position: 'relative' }}>
+                <RiceFieldMap
+                  farms={visibleFarms}
+                  hotspots={visibleHotspots}
+                  focusHotspotId={focusHotspotId}
+                  cones={mapCones}
+                  frameBounds={activeTab === PROVINCE_KEY ? PROVINCE_BOUNDS : null}
+                  wind={windVector}
+                  onEditFarm={setEditingFarm}
+                  onManageHotspot={(h) => { setManagingHotspot(h); setStatusError(null); }}
+                />
+                {windMode && windWeather && (
+                  <div
+                    aria-live="polite"
+                    style={{
+                      position: 'absolute',
+                      top: '10px',
+                      right: '10px',
+                      zIndex: 1000,
+                      pointerEvents: 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '5px 11px',
+                      background: 'rgba(255,255,255,0.94)',
+                      border: `1px solid ${WIND_COLOR}55`,
+                      borderRadius: '999px',
+                      boxShadow: '0 2px 8px rgba(18,48,28,0.15)',
+                      fontSize: '12px',
+                      fontWeight: 800,
+                      color: '#0369a1',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{ display: 'inline-block', transform: `rotate(${(windWeather.windDirectionDeg + 180) % 360}deg)` }}
+                    >
+                      ↑
+                    </span>
+                    {windLabel(windWeather.windDirection, windWeather.windSpeed)}
+                  </div>
+                )}
+              </div>
             )}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <WeatherWidget municipality={activeTab === 'ALL' ? 'ASUNCION' : activeTab} />
+            <WeatherWidget municipality={activeTab === 'ALL' || activeTab === PROVINCE_KEY ? 'ASUNCION' : activeTab} />
             <ThreatAssessment
               municipality={TABS.find((t) => t.key === activeTab)?.label ?? 'Whole Map'}
               farms={visibleFarms}

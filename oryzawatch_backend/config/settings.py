@@ -293,3 +293,36 @@ if SECURE_SSL:
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# ---------------------------------------------------------------------------
+# SMS alerts (alerts/sms.py). Urgent alerts are also texted through an Android
+# phone running "SMS Gateway for Android" (sms-gate.app).
+#   SMS_BACKEND=log      -> write texts to the server log only (default)
+#   SMS_BACKEND=smsgate  -> send through the gateway below
+# SMS_GATEWAY_URL is the full send endpoint, used as-is:
+#   cloud mode: https://api.sms-gate.app/3rdparty/v1/messages
+#   local mode: http://<phone-ip>:8080/message (same Wi-Fi; password is NOT
+#               encrypted on the network - prefer cloud mode for the demo)
+# Username/password come from the app on the phone - keep them in .env only.
+# ---------------------------------------------------------------------------
+SMS_BACKEND = config('SMS_BACKEND', default='log')
+SMS_GATEWAY_URL = config('SMS_GATEWAY_URL', default='https://api.sms-gate.app/3rdparty/v1/messages')
+SMS_GATEWAY_USERNAME = config('SMS_GATEWAY_USERNAME', default='')
+SMS_GATEWAY_PASSWORD = config('SMS_GATEWAY_PASSWORD', default='')
+# Send on a background thread so scan uploads / alert polls never wait on SMS.
+SMS_ASYNC = config('SMS_ASYNC', default=True, cast=bool)
+SMS_TIMEOUT_SECONDS = config('SMS_TIMEOUT_SECONDS', default=10, cast=int)
+# Abuse limits: the same alert title to the same number at most once per
+# cooldown, and at most SMS_MAX_PER_HOUR texts in total per hour.
+SMS_COOLDOWN_MINUTES = config('SMS_COOLDOWN_MINUTES', default=30, cast=int)
+SMS_MAX_PER_HOUR = config('SMS_MAX_PER_HOUR', default=30, cast=int)
+
+# Show the app's own INFO logs (e.g. SMS sent / log-only texts) in the console.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {'console': {'class': 'logging.StreamHandler'}},
+    'loggers': {
+        'alerts': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+    },
+}
