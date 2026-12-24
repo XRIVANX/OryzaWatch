@@ -15,9 +15,12 @@ saved by alerts/services.py, is unaffected. Phone numbers are masked in logs.
 import logging
 import re
 import threading
+import time
+from urllib.parse import urlparse
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +72,12 @@ def _send_via_smsgate(phone_numbers, text):
         logger.error('SMS not sent: SMS_GATEWAY_USERNAME / SMS_GATEWAY_PASSWORD are not set.')
         return False
 
-    url = settings.SMS_GATEWAY_URL.rstrip('/') + '/message'
+    url = settings.SMS_GATEWAY_URL
+    parsed = urlparse(url)
+    if parsed.scheme == 'http' and parsed.hostname not in ('localhost', '127.0.0.1'):
+        logger.warning(
+            'SMS gateway URL is plain http: the gateway password travels unencrypted '
+            'on the network. Prefer the HTTPS cloud URL.')
     try:
         response = requests.post(
             url,
@@ -108,6 +116,28 @@ def _send_quietly(phone_numbers, text):
         logger.exception('SMS send crashed.')
 
 
+def _apply_limits(numbers, title):
+    """Drop numbers that already got this alert title within the cooldown,
+    and stop once this hour's total cap is reached - so a scripted flood of
+    reports or broadcasts cannot drain the demo phone's load."""
+    cooldown = settings.SMS_COOLDOWN_MINUTES * 60
+    hour_key = f'ow:sms-count:{int(time.time() // 3600)}'
+    cache.add(hour_key, 0, 3600)
+
+    allowed = []
+    for number in numbers:
+        cooldown_key = f'ow:sms:{number}:{title}'
+        if cache.get(cooldown_key):
+            logger.warning('SMS to %s skipped: %r already sent recently.', mask_number(number), title)
+            continue
+        if cache.incr(hour_key) > settings.SMS_MAX_PER_HOUR:
+            logger.warning('SMS hourly cap (%s) reached; remaining texts skipped.', settings.SMS_MAX_PER_HOUR)
+            break
+        cache.set(cooldown_key, 1, cooldown)
+        allowed.append(number)
+    return allowed
+
+
 def send_alert_sms(recipients, title, message, severity):
     """Text an alert to its recipients if it is SMS-worthy. Each valid phone
     number gets it once. Returns how many numbers were queued. Never raises."""
@@ -128,9 +158,15 @@ def send_alert_sms(recipients, title, message, severity):
         if not numbers:
             return 0
 
+        numbers = _apply_limits(numbers, title)
+        if not numbers:
+            return 0
+
         text = build_sms_text(title, message)
         if settings.SMS_ASYNC:
-            threading.Thread(target=_send_quietly, args=(numbers, text), daemon=True).start()
+            # Not a daemon: a management command (check_weather) exits right
+            # after creating alerts, and Python must wait for the send to finish.
+            threading.Thread(target=_send_quietly, args=(numbers, text), daemon=False).start()
         else:
             _send_quietly(numbers, text)
         return len(numbers)

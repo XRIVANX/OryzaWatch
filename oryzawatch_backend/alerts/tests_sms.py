@@ -2,6 +2,7 @@
 from unittest.mock import MagicMock, patch
 
 import requests
+from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from users.models import User
@@ -66,7 +67,7 @@ class IsSmsWorthyTestCase(SimpleTestCase):
 
 GATEWAY = dict(
     SMS_BACKEND='smsgate',
-    SMS_GATEWAY_URL='https://gw.test/3rdparty/v1/',
+    SMS_GATEWAY_URL='https://gw.test/3rdparty/v1/messages',
     SMS_GATEWAY_USERNAME='u',
     SMS_GATEWAY_PASSWORD='p',
     SMS_TIMEOUT_SECONDS=10,
@@ -89,7 +90,7 @@ class SendSmsTestCase(SimpleTestCase):
         mock_post.return_value = MagicMock(status_code=202)
         self.assertTrue(send_sms(['+639123456789'], 'hi'))
         mock_post.assert_called_once_with(
-            'https://gw.test/3rdparty/v1/message',
+            'https://gw.test/3rdparty/v1/messages',
             auth=('u', 'p'),
             json={'textMessage': {'text': 'hi'}, 'phoneNumbers': ['+639123456789']},
             timeout=10,
@@ -122,6 +123,9 @@ def _user(username, phone, **extra):
 @override_settings(SMS_ASYNC=False)
 @patch('alerts.sms.send_sms', return_value=True)
 class SendAlertSmsTestCase(TestCase):
+    def setUp(self):
+        cache.clear()
+
     def test_texts_valid_numbers_once_each(self, mock_send):
         users = [
             _user('a', '09123456789'),
@@ -164,6 +168,7 @@ class AlertServicesSmsTestCase(TestCase):
     """Urgent alerts created in alerts/services.py are also texted."""
 
     def setUp(self):
+        cache.clear()
         from analytics.models import DiseaseHotspot
         from diagnostics.models import LeafScan
         self.farmer = _user('smsfarmer', '09123456789', role='FARMER',
@@ -259,3 +264,51 @@ class SendTestSmsCommandTestCase(SimpleTestCase):
         mock_send.return_value = False
         with self.assertRaisesRegex(CommandError, 'gateway settings'):
             self._run('09123456789')
+
+
+class SmsReviewFixesTestCase(TestCase):
+    """Fixes from the whole-branch review."""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_sms_info_logs_are_visible(self):
+        # The 'log' backend writes at INFO; it must actually reach the console.
+        import logging
+        self.assertTrue(logging.getLogger('alerts.sms').isEnabledFor(logging.INFO))
+
+    @override_settings(SMS_ASYNC=True)
+    @patch('alerts.sms.threading.Thread')
+    def test_background_thread_is_not_daemon(self, mock_thread):
+        # check_weather exits right after creating alerts; a daemon thread
+        # would be killed before the gateway POST finished.
+        send_alert_sms([_user('a', '09123456789')], 'Storm Warning', 'Rough.', 'WARNING')
+        self.assertIs(mock_thread.call_args.kwargs['daemon'], False)
+
+    @override_settings(SMS_ASYNC=False)
+    @patch('alerts.sms.send_sms', return_value=True)
+    def test_same_alert_to_same_number_is_throttled(self, mock_send):
+        user = _user('a', '09123456789')
+        send_alert_sms([user], 'Critical Outbreak', 'Blast in Ising.', 'CRITICAL')
+        with self.assertLogs('alerts.sms', 'WARNING'):
+            queued = send_alert_sms([user], 'Critical Outbreak', 'Blast in Ising.', 'CRITICAL')
+        self.assertEqual(queued, 0)
+        self.assertEqual(mock_send.call_count, 1)
+
+    @override_settings(SMS_ASYNC=False, SMS_MAX_PER_HOUR=2)
+    @patch('alerts.sms.send_sms', return_value=True)
+    def test_hourly_cap_stops_sending(self, mock_send):
+        users = [_user(f'u{i}', f'0912345678{i}') for i in range(3)]
+        with self.assertLogs('alerts.sms', 'WARNING'):
+            queued = send_alert_sms(users, 'Storm Warning', 'Rough.', 'WARNING')
+        self.assertEqual(queued, 2)
+        mock_send.assert_called_once_with(
+            ['+639123456780', '+639123456781'], build_sms_text('Storm Warning', 'Rough.'))
+
+    @override_settings(**{**GATEWAY, 'SMS_GATEWAY_URL': 'http://192.168.1.5:8080/message'})
+    @patch('alerts.sms.requests.post')
+    def test_plain_http_lan_gateway_warns(self, mock_post):
+        mock_post.return_value = MagicMock(status_code=202)
+        with self.assertLogs('alerts.sms', 'WARNING') as logs:
+            send_sms(['+639123456789'], 'hi')
+        self.assertTrue(any('unencrypted' in line for line in logs.output))
