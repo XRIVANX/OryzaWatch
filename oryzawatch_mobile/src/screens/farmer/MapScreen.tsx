@@ -139,7 +139,7 @@ export default function MapScreen() {
           hotspotId: hotspot.id,
           lat: parseFloat(hotspot.latitude),
           lng: parseFloat(hotspot.longitude),
-          windDeg: result.value.wind_direction_deg,
+          windDeg: result.value.spread_bearing_deg,
           dailyReachKm: result.value.daily_reach_km,
         });
         notified += result.value.notified;

@@ -15,7 +15,9 @@ from farms.models import Farm
 from .models import DiseaseHotspot, ForecastPrediction
 from .serializers import DiseaseHotspotSerializer, HotspotReportSerializer
 from .permissions import IsManagerOrReadOnly
-from .prediction import FORECAST_HORIZON_DAYS, SEARCH_RADIUS_MULTIPLIER, build_cone_polygon, classify_farms
+from .prediction import (
+    FORECAST_HORIZON_DAYS, SEARCH_RADIUS_MULTIPLIER, build_cone_polygon, classify_farms, downwind_bearing,
+)
 from .weather import DISEASE_SPREAD_PROFILE, compute_spread_velocity, fetch_weather
 
 # A hotspot's weather snapshot is refreshed at most this often - re-fetching
@@ -179,14 +181,17 @@ class HotspotPredictView(APIView):
         ])
 
         reach_km = max(hotspot.spread_velocity * FORECAST_HORIZON_DAYS, 0.5)
-        cone = build_cone_polygon(apex_lat, apex_lng, hotspot.wind_direction_deg, reach_km)
+        # wind_direction_deg is where the wind comes FROM; the spread goes
+        # the way it blows.
+        spread_bearing = downwind_bearing(hotspot.wind_direction_deg)
+        cone = build_cone_polygon(apex_lat, apex_lng, spread_bearing, reach_km)
         # Day-by-day reach for the Heat Map visualization (1-5 days out),
         # scaled from the same spread_velocity - no separate model needed.
         daily_reach_km = [round(max(hotspot.spread_velocity * day, 0.2), 2) for day in range(1, 6)]
 
         candidate_farms = Farm.objects.exclude(farmer_id=scan.reporter_id).select_related('farmer')
         in_cone, out_of_cone = classify_farms(
-            apex_lat, apex_lng, hotspot.wind_direction_deg, reach_km, candidate_farms
+            apex_lat, apex_lng, spread_bearing, reach_km, candidate_farms
         )
 
         ForecastPrediction.objects.create(
@@ -208,6 +213,7 @@ class HotspotPredictView(APIView):
             'daily_reach_km': daily_reach_km,
             'search_radius_km': round(reach_km * SEARCH_RADIUS_MULTIPLIER, 2),
             'wind_direction_deg': hotspot.wind_direction_deg,
+            'spread_bearing_deg': spread_bearing,
             'wind_cardinal': hotspot.wind_cardinal,
             'wind_speed': hotspot.wind_speed,
             'farms_in_cone': len(in_cone),

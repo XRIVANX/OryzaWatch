@@ -111,7 +111,10 @@ export interface PredictionResult {
   reach_km: number;
   daily_reach_km: number[];
   search_radius_km: number;
+  /** Where the wind comes FROM (meteorological, 0 = a north wind). */
   wind_direction_deg: number;
+  /** Where the spread heads: downwind, i.e. wind_direction_deg + 180. */
+  spread_bearing_deg: number;
   wind_cardinal: string;
   wind_speed: number;
   farms_in_cone: number;

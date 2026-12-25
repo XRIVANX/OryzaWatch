@@ -14,7 +14,7 @@ import math
 EARTH_RADIUS_KM = 6371.0
 
 FORECAST_HORIZON_DAYS = 3       # how many days of spread the cone projects
-HALF_ANGLE_DEG = 35             # cone half-width, centered on the wind direction
+HALF_ANGLE_DEG = 35             # cone half-width, centered on the spread bearing
 SEARCH_RADIUS_MULTIPLIER = 1.5  # farms within this multiple of the reach, but
                                  # outside the cone, get an all-clear instead of
                                  # being ignored entirely
@@ -57,21 +57,28 @@ def destination_point(lat, lng, bearing, distance_km):
     return math.degrees(lat2), math.degrees(lng2)
 
 
-def build_cone_polygon(lat, lng, wind_direction_deg, reach_km, arc_points=10):
+def downwind_bearing(wind_from_deg):
+    """The bearing a disease spreads along, given the wind direction as
+    weather services report it - where the wind comes FROM (0 = a north wind).
+    The wind carries spores the opposite way: a north wind blows them south."""
+    return (wind_from_deg + 180) % 360
+
+
+def build_cone_polygon(lat, lng, spread_bearing_deg, reach_km, arc_points=10):
     """A pie-slice polygon: the hotspot, an arc of points `reach_km` away
     spanning the cone's width, and back - ready to hand straight to
     Leaflet's polygon() on either client."""
     polygon = [[lat, lng]]
     for i in range(arc_points + 1):
         frac = i / arc_points
-        bearing = wind_direction_deg - HALF_ANGLE_DEG + frac * (2 * HALF_ANGLE_DEG)
+        bearing = spread_bearing_deg - HALF_ANGLE_DEG + frac * (2 * HALF_ANGLE_DEG)
         dp_lat, dp_lng = destination_point(lat, lng, bearing, reach_km)
         polygon.append([dp_lat, dp_lng])
     polygon.append([lat, lng])
     return polygon
 
 
-def classify_farms(apex_lat, apex_lng, wind_direction_deg, reach_km, farms):
+def classify_farms(apex_lat, apex_lng, spread_bearing_deg, reach_km, farms):
     """Split `farms` into (in_cone, outside_cone_but_in_range) based on
     bearing + distance from the hotspot."""
     search_radius_km = reach_km * SEARCH_RADIUS_MULTIPLIER
@@ -82,7 +89,7 @@ def classify_farms(apex_lat, apex_lng, wind_direction_deg, reach_km, farms):
         if distance > search_radius_km:
             continue
         bearing = bearing_deg(apex_lat, apex_lng, lat, lng)
-        if distance <= reach_km and angle_diff(bearing, wind_direction_deg) <= HALF_ANGLE_DEG:
+        if distance <= reach_km and angle_diff(bearing, spread_bearing_deg) <= HALF_ANGLE_DEG:
             in_cone.append(farm)
         else:
             out_of_cone.append(farm)

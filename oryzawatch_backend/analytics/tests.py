@@ -16,8 +16,10 @@ FAKE_WEATHER = {
 }
 
 # The predict endpoint always refreshes weather before building the cone, so
-# tests placing farms due north/south need the mocked wind to actually blow
-# due north (0 degrees), not FAKE_WEATHER's default NE.
+# tests placing farms due north/south need a north wind, not FAKE_WEATHER's
+# default NE. wind_direction_deg is the meteorological convention Open-Meteo
+# reports: the direction the wind comes FROM. 0 = a north wind, which blows
+# toward the SOUTH, so the spread heads south.
 FAKE_WEATHER_NORTH_WIND = {**FAKE_WEATHER, 'wind_direction_deg': 0, 'wind_cardinal': 'N'}
 
 
@@ -243,7 +245,7 @@ class HotspotPredictTestCase(APITestCase):
         scan = LeafScan.objects.create(
             reporter=self.reporter, image='leaf_scans/x.jpg', detected_disease='BLB',
             confidence_score=0.9, latitude='7.000000', longitude='125.000000')
-        # Wind blowing due North (0 degrees).
+        # A north wind (from 0 degrees) - it blows toward the south.
         self.hotspot = DiseaseHotspot.objects.create(
             scan=scan, status='CRITICAL', temperature=30.0, humidity=80.0,
             wind_speed=5.0, wind_direction_deg=0, wind_cardinal='N')
@@ -276,14 +278,27 @@ class HotspotPredictTestCase(APITestCase):
         self.assertEqual(resp.data['farms_outside_cone'], 1)
         self.assertTrue(len(resp.data['cone']) >= 3)
 
-        warning = Alert.objects.get(recipient=self.farmer_north, hotspot=self.hotspot)
+        # Downwind of a north wind is south: the south farm is warned.
+        warning = Alert.objects.get(recipient=self.farmer_south, hotspot=self.hotspot)
         self.assertEqual(warning.severity, 'CRITICAL')
         self.assertEqual(warning.title, 'Incoming Outbreak Warning')
 
-        all_clear = Alert.objects.get(recipient=self.farmer_south, hotspot=self.hotspot)
+        # The upwind (north) farm is in range but outside the cone.
+        all_clear = Alert.objects.get(recipient=self.farmer_north, hotspot=self.hotspot)
         self.assertEqual(all_clear.severity, 'INFO')
 
         self.assertFalse(Alert.objects.filter(recipient=self.farmer_far, hotspot=self.hotspot).exists())
+
+    @patch('analytics.views.fetch_weather', return_value=FAKE_WEATHER_NORTH_WIND)
+    def test_cone_points_downwind(self, _mock_weather):
+        self.client.force_authenticate(self.area_admin)
+        resp = self.client.post(self.url, {}, format='json')
+        # The wind is still reported as it came in (from the north)...
+        self.assertEqual(resp.data['wind_direction_deg'], 0)
+        # ...but the spread heads the way it blows: south.
+        self.assertEqual(resp.data['spread_bearing_deg'], 180)
+        # Every cone point lies south of the hotspot (or on it, the apex).
+        self.assertTrue(all(lat <= 7.0 for lat, _lng in resp.data['cone']))
 
     @patch('analytics.views.fetch_weather', return_value=FAKE_WEATHER_NORTH_WIND)
     def test_predict_logs_forecast_prediction(self, _mock_weather):

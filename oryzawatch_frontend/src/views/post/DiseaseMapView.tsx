@@ -583,7 +583,7 @@ export const DiseaseMapView: React.FC<DiseaseMapViewProps> = ({ focusHotspotId }
         results.map((r, i) => ({
           lat: parseFloat(visibleHotspots[i].latitude),
           lng: parseFloat(visibleHotspots[i].longitude),
-          windDeg: r.data.wind_direction_deg,
+          windDeg: r.data.spread_bearing_deg,
           dailyReachKm: r.data.daily_reach_km,
         }))
       );
