@@ -243,3 +243,55 @@ class ListUsersHotspotStatusTestCase(APITestCase):
         row = self._farmer_row(resp)
         self.assertEqual(row['status'], 'Safe')
         self.assertIsNone(row['active_hotspot_id'])
+
+
+class UpdateOwnPhoneNumberTestCase(APITestCase):
+    """A signed-in user can set or clear their own contact number via
+    PATCH /api/auth/profile/, and nothing else on their account."""
+
+    def setUp(self):
+        self.url = reverse('user_profile')
+        self.farmer = User.objects.create_user(
+            username='juan', password='Str0ngPass!', role='FARMER',
+            municipality='ASUNCION', barangay='Binungan',
+        )
+        self.client.force_authenticate(self.farmer)
+
+    def test_saves_number_in_plus63_form(self):
+        resp = self.client.patch(self.url, {'phone_number': '0912 345 6789'}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.farmer.refresh_from_db()
+        self.assertEqual(self.farmer.phone_number, '+639123456789')
+        # pyrefly: ignore [missing-attribute]
+        self.assertEqual(resp.data['phone_number'], '+639123456789')
+
+    def test_rejects_invalid_number(self):
+        resp = self.client.patch(self.url, {'phone_number': '12345'}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.farmer.refresh_from_db()
+        self.assertIsNone(self.farmer.phone_number)
+
+    def test_blank_clears_number(self):
+        self.farmer.phone_number = '+639123456789'
+        self.farmer.save()
+        resp = self.client.patch(self.url, {'phone_number': ''}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.farmer.refresh_from_db()
+        self.assertFalse(self.farmer.phone_number)
+
+    def test_other_fields_are_ignored(self):
+        resp = self.client.patch(
+            self.url,
+            {'phone_number': '09123456789', 'role': 'MAO_ADMIN', 'username': 'hacker', 'barangay': 'Elsewhere'},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.farmer.refresh_from_db()
+        self.assertEqual(self.farmer.role, 'FARMER')
+        self.assertEqual(self.farmer.username, 'juan')
+        self.assertEqual(self.farmer.barangay, 'Binungan')
+
+    def test_requires_login(self):
+        self.client.force_authenticate(None)
+        resp = self.client.patch(self.url, {'phone_number': '09123456789'}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)

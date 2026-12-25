@@ -14,6 +14,7 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
+  updatePhoneNumber: (phone: string) => Promise<void>;
 }
 
 export interface RegisterPayload {
@@ -32,6 +33,7 @@ export const AuthContext = createContext<AuthContextType>({
   login: async () => {},
   register: async () => {},
   logout: async () => {},
+  updatePhoneNumber: async () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -80,8 +82,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const updatePhoneNumber = useCallback(async (phone: string) => {
+    const profile = await authApi.updatePhoneNumber(phone);
+    setUser(profile);
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, register, logout, updatePhoneNumber }}>
       {children}
     </AuthContext.Provider>
   );

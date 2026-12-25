@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // ProfileScreen — Farmer & Operator Profile with Botanical Styling
 // ─────────────────────────────────────────────────────────────────────────────
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,11 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  Modal,
+  TextInput,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import OryzaHeader from '../../components/common/OryzaHeader';
@@ -25,6 +30,23 @@ const ROLE_CONFIG: Record<string, { color: string; bg: string; border: string }>
   MAO_ADMIN: { color: COLORS.danger, bg: COLORS.dangerLight, border: COLORS.dangerBorder },
 };
 
+// Same rule the backend uses (alerts/sms.py normalize_ph_number): a PH mobile
+// number as 09XXXXXXXXX, 9XXXXXXXXX or +639XXXXXXXXX; spaces and dashes allowed.
+const PH_MOBILE_RE = /^(?:\+?63|0)?9\d{9}$/;
+
+/** Show +639123456789 as 0912 345 6789 — the way farmers write it. */
+function formatPhone(phone?: string | null): string {
+  if (!phone) return 'Not provided';
+  const m = phone.match(/^\+63(9\d{2})(\d{3})(\d{4})$/);
+  return m ? `0${m[1]} ${m[2]} ${m[3]}` : phone;
+}
+
+/** Turn +639123456789 into 09123456789 for the edit box. */
+function toLocal(phone?: string | null): string {
+  if (!phone) return '';
+  return phone.startsWith('+63') ? `0${phone.slice(3)}` : phone;
+}
+
 type SettingsItem = {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   label: string;
@@ -33,7 +55,35 @@ type SettingsItem = {
 };
 
 export default function ProfileScreen() {
-  const { user, logout } = useAuth();
+  const { user, logout, updatePhoneNumber } = useAuth();
+  const [phoneModalOpen, setPhoneModalOpen] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
+
+  const openPhoneEditor = () => {
+    setPhoneDraft(toLocal(user?.phone_number));
+    setPhoneError('');
+    setPhoneModalOpen(true);
+  };
+
+  const savePhone = async () => {
+    const cleaned = phoneDraft.replace(/[\s-]/g, '');
+    if (cleaned && !PH_MOBILE_RE.test(cleaned)) {
+      setPhoneError('Enter a valid mobile number, e.g. 09123456789.');
+      return;
+    }
+    setSavingPhone(true);
+    setPhoneError('');
+    try {
+      await updatePhoneNumber(cleaned);
+      setPhoneModalOpen(false);
+    } catch (e: any) {
+      setPhoneError(e?.response?.data?.detail ?? 'Could not save. Check your connection and try again.');
+    } finally {
+      setSavingPhone(false);
+    }
+  };
 
   const handleLogout = () => {
     Alert.alert(
@@ -64,6 +114,14 @@ export default function ProfileScreen() {
   const roleCfg = ROLE_CONFIG[user.role] ?? ROLE_CONFIG.FARMER;
 
   const settingsItems: SettingsItem[] = [
+    {
+      icon: 'call-outline',
+      label: 'Contact Number',
+      subtitle: user.phone_number
+        ? `${formatPhone(user.phone_number)} · Receives SMS outbreak alerts`
+        : 'Add a number to receive SMS outbreak alerts',
+      onPress: openPhoneEditor,
+    },
     { icon: 'notifications-outline', label: 'Push Notifications', subtitle: 'Real-time outbreak alerts' },
     { icon: 'location-outline', label: 'Field Location & Coordinates', subtitle: `Brgy. ${user.barangay}, ${user.municipality}` },
     { icon: 'shield-checkmark-outline', label: 'Privacy & Crop Data', subtitle: 'Secured by DA-PhilRice standard' },
@@ -111,7 +169,7 @@ export default function ProfileScreen() {
           <View style={styles.divider} />
           <View style={styles.detailRow}>
             <Text style={styles.detailKey}>Contact Number</Text>
-            <Text style={styles.detailValue}>{user.phone_number || 'Not provided'}</Text>
+            <Text style={styles.detailValue}>{formatPhone(user.phone_number)}</Text>
           </View>
         </View>
 
@@ -150,6 +208,57 @@ export default function ProfileScreen() {
         {/* Footer */}
         <Text style={styles.version}>OryzaWatch Mobile v1.0.0 · MAO Davao del Norte</Text>
       </ScrollView>
+
+      {/* ── Edit Contact Number ───────────────────────── */}
+      <Modal
+        visible={phoneModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !savingPhone && setPhoneModalOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Contact Number</Text>
+            <Text style={styles.modalSub}>
+              Urgent outbreak and storm alerts are also sent to this number by SMS. Leave it blank to stop SMS alerts.
+            </Text>
+            <TextInput
+              style={[styles.modalInput, phoneError ? styles.modalInputError : null]}
+              value={phoneDraft}
+              onChangeText={(t) => { setPhoneDraft(t); setPhoneError(''); }}
+              placeholder="09123456789"
+              placeholderTextColor={COLORS.textMuted}
+              keyboardType="phone-pad"
+              maxLength={16}
+              autoFocus
+              editable={!savingPhone}
+              onSubmitEditing={savePhone}
+            />
+            {phoneError ? <Text style={styles.modalError}>{phoneError}</Text> : null}
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnGhost]}
+                onPress={() => setPhoneModalOpen(false)}
+                disabled={savingPhone}
+              >
+                <Text style={styles.modalBtnGhostText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnPrimary]}
+                onPress={savePhone}
+                disabled={savingPhone}
+              >
+                {savingPhone
+                  ? <ActivityIndicator color={COLORS.white} />
+                  : <Text style={styles.modalBtnPrimaryText}>Save</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -248,4 +357,41 @@ const styles = StyleSheet.create({
   },
   signOutText: { fontSize: 15, fontWeight: '800', color: COLORS.danger },
   version: { textAlign: 'center', fontSize: 11, color: COLORS.textMuted },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(20, 38, 28, 0.45)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 18,
+    padding: 20,
+  },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: COLORS.textPrimary, marginBottom: 6 },
+  modalSub: { fontSize: 12.5, color: COLORS.textSecondary, lineHeight: 18, marginBottom: 14 },
+  modalInput: {
+    borderWidth: 1.2,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: COLORS.textPrimary,
+    backgroundColor: COLORS.background,
+  },
+  modalInputError: { borderColor: COLORS.danger },
+  modalError: { fontSize: 12, color: COLORS.danger, marginTop: 6 },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  modalBtn: {
+    flex: 1,
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBtnGhost: { borderWidth: 1.2, borderColor: COLORS.border },
+  modalBtnGhostText: { fontSize: 14.5, fontWeight: '700', color: COLORS.textSecondary },
+  modalBtnPrimary: { backgroundColor: COLORS.primary },
+  modalBtnPrimaryText: { fontSize: 14.5, fontWeight: '800', color: COLORS.white },
 });

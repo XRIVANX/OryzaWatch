@@ -10,6 +10,7 @@ from django.contrib.auth import authenticate
 from users.models import User, ActivityLog
 from users.serializers import UserSerializer, UserRegisterSerializer, ActivityLogSerializer
 from diagnostics.models import LeafScan
+from alerts.sms import normalize_ph_number
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework import serializers as drf_serializers
 
@@ -158,10 +159,30 @@ def login_user(request):
     })
 
 
-@api_view(['GET'])
+@api_view(['GET', 'PATCH'])
 @permission_classes([IsAuthenticated])
 def get_user_profile(request):
-    """Protected route: Only logged-in users can access this"""
+    """GET: the signed-in user's profile.
+    PATCH: update the user's own contact number - the only field a user may
+    change here. Every other field in the body is ignored. The number is
+    stored as +639XXXXXXXXX (the form SMS alerts send to); blank clears it."""
+    if request.method == 'PATCH':
+        raw = request.data.get('phone_number')
+        if raw is None:
+            return Response({"detail": "phone_number is required."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        raw = str(raw).strip()
+        if raw:
+            number = normalize_ph_number(raw)
+            if not number:
+                return Response(
+                    {"detail": "Enter a valid PH mobile number, e.g. 09123456789."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            number = None
+        request.user.phone_number = number
+        request.user.save(update_fields=['phone_number'])
     return Response(UserSerializer(request.user).data)
 
 

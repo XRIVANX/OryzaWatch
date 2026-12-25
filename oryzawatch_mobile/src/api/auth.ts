@@ -32,6 +32,12 @@ export const authApi = {
     return res.data;
   },
 
+  /** Set (or clear, with '') the signed-in user's own contact number. */
+  async updatePhoneNumber(phone_number: string): Promise<User> {
+    const res = await apiClient.patch<User>('/api/auth/profile/', { phone_number });
+    return res.data;
+  },
+
   async logout(): Promise<void> {
     await storage.clearAll();
   },
